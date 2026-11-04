@@ -1,0 +1,9 @@
+[workspace]
+resolver = "3"
+members = ["crates/noroshi"]
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+authors = ["otaqq"]
+repository = "https://github.com/otaqq/noroshi"
