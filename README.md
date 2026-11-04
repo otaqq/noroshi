@@ -53,4 +53,11 @@ All components read the same configuration model — see [docs/config.md](docs/c
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache License 2.0, except where a component says otherwise. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+| Component | License |
+|---|---|
+| `noroshi` | Apache-2.0 |
+| `@noroshi/core` ([packages/core](packages/core)) | MIT ([packages/core/LICENSE](packages/core/LICENSE)) |
+| `noroshi-emdash` ([packages/emdash](packages/emdash)) | MIT ([packages/emdash/LICENSE](packages/emdash/LICENSE)) |
+| `noroshi-wp` ([wp/noroshi](wp/noroshi)) | GPL-2.0-or-later ([wp/noroshi/LICENSE](wp/noroshi/LICENSE)) |

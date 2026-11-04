@@ -41,4 +41,5 @@ Each component is versioned and released independently, with a prefixed tag:
 ## Conventions
 
 - Everything in the repository is written in English.
+- Licenses: Apache-2.0 by default (root `LICENSE`). `wp/noroshi/` is GPL-2.0-or-later with its own `LICENSE`, since it is combined with WordPress (GPL) and published to the WordPress.org directory. `packages/core/` and `packages/emdash/` are MIT with their own `LICENSE`, matching EmDash, so core can be bundled into the plugin without extra notices. Declare the license in each manifest too (`Cargo.toml`, `package.json`, the plugin header's `License:`, and `license` in `emdash-plugin.jsonc`, which the EmDash registry requires as an SPDX expression).
 - A change to configuration fields starts in [config.md](config.md), then lands in every implementation.
