@@ -8,6 +8,8 @@
 - `noroshi` library: config loading and validation; rule matching with shared fixtures (`fixtures/rules/`).
 - Notifiers: payloads for all six types and delivery with retry.
 - IMAP watch loop: TLS, `BODY.PEEK[]` fetch after the last UID, IDLE with re-issue, reconnect backoff.
+- State file per mailbox, replaced atomically.
+- Mail decoding to UTF-8 with shared fixtures (`fixtures/mail/`), including ISO-2022-JP and Shift_JIS.
 
 ## Next: `noroshi` watcher v0.1
 
@@ -15,8 +17,8 @@
 2. ~~Rule matching~~ (done).
 3. ~~Notifiers with retry~~ (done; not yet tried against the real services).
 4. ~~IMAP watch loop~~ (done; tested against GreenMail; Gmail login not yet tried). Running all configured mailboxes together comes with `noroshi run` in step 8.
-5. State file for last processed UID / UIDVALIDITY; start from `UIDNEXT` when there is none.
-6. Mail decoding to UTF-8, including Japanese charsets.
+5. ~~State file~~ (done).
+6. ~~Mail decoding~~ (done).
 7. Rule `delete` action: `trash` (SPECIAL-USE + `UID MOVE`) and `expunge` (`UID EXPUNGE`).
 8. `noroshi run` (watch every mailbox: parse, match, notify), `noroshi check` (validate config, test connections) and `noroshi send` (send a test notification; also the CLI integration path).
 9. systemd unit and Docker Compose example.
@@ -33,6 +35,5 @@
 
 - `noroshi-wp`: `wp_mail` hook, settings page, same fields as config.md.
 - `@noroshi/core` and `noroshi-emdash`.
-- Shared test fixtures (mail samples → expected notification) run by all three implementations.
 - OAuth2 (XOAUTH2) for Gmail / Microsoft 365 (Microsoft 365 is unsupported until then).
 - More notifiers (see notifiers.md, "Candidates for later").

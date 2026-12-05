@@ -1,0 +1,16 @@
+From: noreply@example.com
+To: me@example.com
+Subject: Backup finished
+Date: Sat, 07 Nov 2026 03:00:00 +0900
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=UTF-8
+
+Plain version.
+--b1
+Content-Type: text/html; charset=UTF-8
+
+<p><b>HTML</b> version.</p>
+--b1--

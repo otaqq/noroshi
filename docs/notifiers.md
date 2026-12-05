@@ -35,7 +35,7 @@ Lengths are counted in UTF-16 code units, which is never less than the vendors' 
 }
 ```
 
-`mailbox` is absent when the source is a plugin or a direct `notify()` call.
+`mailbox` is absent when the source is a plugin or a direct `notify()` call. `date` is RFC 3339 with the offset of the mail's `Date` header (`Z` for UTC) and absent when the mail has no valid `Date`.
 
 ## Candidates for later
 

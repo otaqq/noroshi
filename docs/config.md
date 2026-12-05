@@ -59,7 +59,9 @@ notify  = []          # explicit drop
 
 | Field | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `dir` | string | no | `"/var/lib/noroshi"` | One small file per mailbox (last processed UID and UIDVALIDITY). Must be writable and persistent (a volume in Docker, a PVC in Kubernetes). |
+| `dir` | string | no | `"/var/lib/noroshi"` | One small file per mailbox (last processed UID and UIDVALIDITY). Must be writable and persistent (a volume in Docker, a PVC in Kubernetes); it is created if missing and checked for writability at startup. |
+
+Each file is `<mailbox name>.json`, with characters other than `A-Z a-z 0-9 - _` percent-encoded, containing `{"uid_validity":…,"last_uid":…}`. Files are replaced atomically. Deleting a file makes that mailbox start from new mail again; a corrupt file is logged and treated the same way.
 
 ## `web` (watcher only)
 

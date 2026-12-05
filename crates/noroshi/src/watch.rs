@@ -54,7 +54,7 @@ impl Default for WatchOptions {
 }
 
 /// Progress for one mailbox.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MailboxState {
     pub uid_validity: u32,
     /// The highest UID already handed to the handler.

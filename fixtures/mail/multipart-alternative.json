@@ -1,0 +1,9 @@
+{
+  "from": "noreply@example.com",
+  "to": [
+    "me@example.com"
+  ],
+  "subject": "Backup finished",
+  "date": "2026-11-07T03:00:00+09:00",
+  "body": "Plain version."
+}

@@ -1,0 +1,7 @@
+{
+  "from": "cron@example.com",
+  "to": [],
+  "subject": "",
+  "date": null,
+  "body": "exit status 1"
+}

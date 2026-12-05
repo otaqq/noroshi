@@ -1,0 +1,7 @@
+From: forms@example.com
+To: me@example.com
+Subject: New form submission
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+
+<html><body><h1>Contact</h1><p>Name: <b>Taro</b></p><p>Message: hello &amp; thanks</p></body></html>

@@ -1,0 +1,11 @@
+{
+  "from": "Monitor@Example.com",
+  "to": [
+    "ops@example.com",
+    "oncall@example.com",
+    "lead@example.com"
+  ],
+  "subject": "Disk usage 95% on web-1 — action needed",
+  "date": "2026-11-06T10:15:00Z",
+  "body": "Filesystem /var is 95% full.\nFree space: 1.2 GB"
+}

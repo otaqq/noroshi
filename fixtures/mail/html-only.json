@@ -1,0 +1,18 @@
+{
+  "from": "forms@example.com",
+  "to": [
+    "me@example.com"
+  ],
+  "subject": "New form submission",
+  "date": null,
+  "body_contains": [
+    "Contact",
+    "Name:",
+    "Taro",
+    "hello & thanks"
+  ],
+  "body_not_contains": [
+    "<p>",
+    "&amp;"
+  ]
+}

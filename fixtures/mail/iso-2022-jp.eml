@@ -1,0 +1,10 @@
+From: =?ISO-2022-JP?B?GyRCJW8hPCVJJVclbCU5GyhC?= <wordpress@example.jp>
+To: alerts@example.jp
+Subject: =?ISO-2022-JP?B?GyRCIVobKEJXb3JkZmVuY2UbJEIhW0lUQDUlbSUwJSQlcyRyOCFDTiQ3JF4kNyQ/GyhC?=
+Date: Wed, 04 Nov 2026 05:36:17 +0900
+MIME-Version: 1.0
+Content-Type: text/plain; charset=ISO-2022-JP
+Content-Transfer-Encoding: 7bit
+
+サイト example.jp で管理者ログインがありました。
+ユーザー名: admin

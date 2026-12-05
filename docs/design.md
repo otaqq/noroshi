@@ -86,7 +86,7 @@ Static sites (Hugo, Jekyll, Astro static output) have no server-side runtime at 
 | Config | `serde` + `toml` | Matches the shared spec. |
 | Distribution | `dist` (formerly cargo-dist) on GitHub Actions | Builds Linux x86_64/aarch64 (static musl), macOS, Windows; publishes GitHub Releases, installer scripts, optional Homebrew. |
 | Container | `scratch`/distroless image with the static binary | No shell or libc needed. CA roots come from `webpki-roots`, so the image needs no certificate bundle. |
-| Mail parsing | `mail-parser` (to be confirmed) | MIME, encoded-words and legacy charsets such as ISO-2022-JP and Shift_JIS. |
+| Mail parsing | `mail-parser` with `full_encoding` | MIME, encoded-words and legacy charsets such as ISO-2022-JP and Shift_JIS; never fails on malformed input. |
 | Web UI | `axum`, assets embedded in the binary | No separate frontend build to deploy. |
 
 ### Watcher behaviour (planned)
@@ -101,7 +101,7 @@ Static sites (Hugo, Jekyll, Astro static output) have no server-side runtime at 
 - No state yet (first start, state file lost) or UIDVALIDITY changed: start from the current `UIDNEXT`, i.e. only mail that arrives from now on. Old unread mail is not replayed, so a first start does not flood the chat.
 - Never set `\Seen`: fetch with `BODY.PEEK[]`. The only modification is a rule's `delete` action (see [config.md](config.md)), done after all of the rule's notifiers have succeeded.
 - Notifier failure: retry a few times with backoff, then give up on that notification, log it at error level and show it as failed in the web UI. The UID still advances, so one broken notifier does not block the mailbox; the web UI's resend button is the way to deliver it later.
-- Decode headers and bodies to UTF-8 (including ISO-2022-JP); shared test fixtures include Japanese mail.
+- Decode headers and bodies to UTF-8, including ISO-2022-JP, Shift_JIS and EUC-JP (`mail-parser` with `full_encoding`). The body is the text part; an HTML-only mail is converted to text; attachments are ignored. Shared fixtures in `fixtures/mail/` (`.eml` plus the expected fields as JSON) include Japanese mail in both legacy charsets.
 - Authentication: password / app password. Gmail works with an app password. OAuth2 (XOAUTH2) is later; until then Microsoft 365, which has turned off basic authentication for IMAP, is not supported.
 
 ### Web UI

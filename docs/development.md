@@ -25,6 +25,8 @@ noroshi/
 ├── wp/noroshi/           # noroshi-wp (WordPress plugin)
 ├── docs/                 # shared specs and design
 ├── fixtures/             # shared test fixtures run by every implementation
+│   ├── rules/            #   rule matching cases (JSON)
+│   └── mail/             #   raw mail (.eml, CRLF kept by .gitattributes) and expected fields (JSON)
 └── tmp/                  # local scratch, not tracked
 ```
 
