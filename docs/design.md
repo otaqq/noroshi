@@ -92,7 +92,11 @@ Static sites (Hugo, Jekyll, Astro static output) have no server-side runtime at 
 ### Watcher behaviour (planned)
 
 - One task per configured mailbox. Connect, `SELECT` the folder, process messages newer than the last processed UID, then `IDLE`.
-- Re-issue `IDLE` before the server's timeout (RFC 2177 recommends re-issuing at least every 29 minutes); reconnect with backoff on any error.
+- Re-issue `IDLE` every 5 minutes. RFC 2177 allows up to 29, but NAT gateways drop idle TCP connections sooner (AWS NAT Gateway after 350 s), and a silently dropped connection is only noticed when IDLE is re-issued. Nothing is lost while a connection is dead, only delayed: the next session fetches from the last processed UID.
+- New mail can be announced between the fetch and the start of IDLE; such an `EXISTS` is checked right after IDLE starts, and the wait is skipped.
+- Servers without IDLE are polled every 60 s.
+- Reconnect after any error with backoff from 1 s, doubling to 5 minutes; the backoff resets after a successful `SELECT`. Connecting and each command time out after 60 s.
+- New UIDs are listed first (`UID SEARCH UID n:*`) and fetched one at a time, at most the first 1 MiB of each message, so a backlog after downtime is never read into memory at once.
 - Track the last processed UID and UIDVALIDITY per mailbox in a small state file so restarts neither drop nor duplicate alerts. "Unseen" cannot be used for this, because the watcher does not set `\Seen` and people read the same mailbox with their own clients.
 - No state yet (first start, state file lost) or UIDVALIDITY changed: start from the current `UIDNEXT`, i.e. only mail that arrives from now on. Old unread mail is not replayed, so a first start does not flood the chat.
 - Never set `\Seen`: fetch with `BODY.PEEK[]`. The only modification is a rule's `delete` action (see [config.md](config.md)), done after all of the rule's notifiers have succeeded.

@@ -7,17 +7,18 @@
 - Watcher spec: no seen flag, rule `delete`, web UI, deployment targets.
 - `noroshi` library: config loading and validation; rule matching with shared fixtures (`fixtures/rules/`).
 - Notifiers: payloads for all six types and delivery with retry.
+- IMAP watch loop: TLS, `BODY.PEEK[]` fetch after the last UID, IDLE with re-issue, reconnect backoff.
 
 ## Next: `noroshi` watcher v0.1
 
 1. ~~Config loading and validation~~ (done).
 2. ~~Rule matching~~ (done).
 3. ~~Notifiers with retry~~ (done; not yet tried against the real services).
-4. IMAP: connect (TLS), fetch with `BODY.PEEK[]` since the last UID, IDLE loop with re-issue and reconnect backoff. Multiple mailboxes (Gmail with an app password).
+4. ~~IMAP watch loop~~ (done; tested against GreenMail; Gmail login not yet tried). Running all configured mailboxes together comes with `noroshi run` in step 8.
 5. State file for last processed UID / UIDVALIDITY; start from `UIDNEXT` when there is none.
 6. Mail decoding to UTF-8, including Japanese charsets.
 7. Rule `delete` action: `trash` (SPECIAL-USE + `UID MOVE`) and `expunge` (`UID EXPUNGE`).
-8. `noroshi check` (validate config, test connections) and `noroshi send` (send a test notification; also the CLI integration path).
+8. `noroshi run` (watch every mailbox: parse, match, notify), `noroshi check` (validate config, test connections) and `noroshi send` (send a test notification; also the CLI integration path).
 9. systemd unit and Docker Compose example.
 10. Measure resident memory and binary size; record the numbers in the README.
 11. Release automation with `dist`; container image.

@@ -6,7 +6,6 @@
 
 pub mod payload;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use crate::config::Notifier;
@@ -97,15 +96,7 @@ impl Sender {
     /// Creates a sender that trusts the Mozilla root certificates bundled in
     /// the binary (`webpki-roots`), so it needs no CA files on the host.
     pub fn new(retry: RetryPolicy) -> Result<Sender, SendError> {
-        let mut roots = rustls::RootCertStore::empty();
-        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .map_err(|e| SendError::Client(e.to_string()))?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+        let tls = crate::tls::client_config().map_err(|e| SendError::Client(e.to_string()))?;
 
         let client = reqwest::Client::builder()
             .tls_backend_preconfigured(tls)
