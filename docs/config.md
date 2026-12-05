@@ -3,6 +3,8 @@
 This is the single configuration model shared by every noroshi component. The watcher reads it from a TOML file; `noroshi-wp` and `noroshi-emdash` store the same fields in their settings screens; `@noroshi/core` accepts the same structure as a JavaScript object.
 
 > **Status:** draft. Field names are the contract between components — change them here first, then in every implementation.
+>
+> Unknown fields are errors, so typos are caught at load time. The watcher reports every problem it finds at once.
 
 ## Example (watcher, TOML)
 
@@ -96,7 +98,7 @@ The watcher never sets `\Seen`: messages are fetched with `BODY.PEEK[]`. The onl
 
 Per-type details: [notifiers.md](notifiers.md).
 
-Every secret-bearing field `X` also accepts `X_env`, naming an environment variable to read it from. Plugins store secrets in their own settings storage instead.
+Every secret-bearing field `X` also accepts `X_env`, naming an environment variable to read it from; give exactly one of the two. An environment variable that is unset or empty is an error. Plugins store secrets in their own settings storage instead.
 
 ## `rule`
 
@@ -105,14 +107,16 @@ Every secret-bearing field `X` also accepts `X_env`, naming an environment varia
 | `name` | string | yes | |
 | `mailbox` | string | no | Watcher only: restrict to one mailbox. |
 | `from` | string | no | Case-insensitive substring match on the From address. |
-| `to` | string | no | Substring match on any To/Cc address. |
+| `to` | string | no | Case-insensitive substring match on any To/Cc address. |
 | `subject` | string | no | Case-insensitive substring match. |
-| `subject_regex` | string | no | Regex match; wins over `subject` if both set. |
+| `subject_regex` | string | no | Regex match, case-sensitive unless the pattern uses `(?i)`. Wins over `subject` if both set. |
 | `notify` | array of string | yes | Notifier names. Empty array = drop the message. |
 | `continue` | bool | no | Default `false`. If `true`, keep evaluating later rules after a match. |
 | `delete` | string | no | Watcher only. `"trash"`: move the message to the trash folder. `"expunge"`: delete it permanently. Omitted: leave the message alone. |
 
-Matching: all specified conditions must match (AND). A rule with no conditions matches everything. If no rule matches, the message is dropped. OR is expressed with several rules that notify the same notifiers.
+Matching: all specified conditions must match (AND). A rule with no conditions matches everything. If no rule matches, the message is dropped. OR is expressed with several rules that notify the same notifiers. An empty condition (`from = ""`) is rejected, because it would silently match everything. When `continue` lets several rules match, their notifiers are merged without duplicates, in first-seen order.
+
+Shared test fixtures for matching live in `fixtures/rules/` (JSON, same field names); every implementation runs them.
 
 ### `delete`
 

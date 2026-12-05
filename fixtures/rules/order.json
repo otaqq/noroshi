@@ -1,0 +1,39 @@
+{
+  "description": "First match wins unless it sets continue; results of continued matches are merged. No match drops the message.",
+  "config": {
+    "notifier": [
+      { "name": "slack", "type": "webhook", "url": "https://example.invalid/slack" },
+      { "name": "discord", "type": "webhook", "url": "https://example.invalid/discord" },
+      { "name": "pager", "type": "webhook", "url": "https://example.invalid/pager" }
+    ],
+    "rule": [
+      { "name": "critical", "subject": "critical", "notify": ["pager", "slack"], "continue": true },
+      { "name": "wordfence", "subject": "wordfence", "notify": ["slack", "discord"] },
+      { "name": "never-reached-for-wordfence", "subject": "alert", "notify": ["pager"] },
+      { "name": "drop-newsletters", "from": "news@", "notify": [] },
+      { "name": "catch-all", "notify": ["discord"] }
+    ]
+  },
+  "cases": [
+    {
+      "name": "first match stops evaluation",
+      "mail": { "from": "a@b", "subject": "Wordfence alert" },
+      "expect": { "rules": ["wordfence"], "notify": ["slack", "discord"], "delete": null }
+    },
+    {
+      "name": "continue merges notifiers without duplicates, in first-seen order",
+      "mail": { "from": "a@b", "subject": "CRITICAL Wordfence alert" },
+      "expect": { "rules": ["critical", "wordfence"], "notify": ["pager", "slack", "discord"], "delete": null }
+    },
+    {
+      "name": "empty notify is an explicit drop that stops evaluation",
+      "mail": { "from": "news@example.com", "subject": "weekly" },
+      "expect": { "rules": ["drop-newsletters"], "notify": [], "delete": null }
+    },
+    {
+      "name": "a rule without conditions matches everything",
+      "mail": { "from": "a@b", "subject": "hello" },
+      "expect": { "rules": ["catch-all"], "notify": ["discord"], "delete": null }
+    }
+  ]
+}

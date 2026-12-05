@@ -1,0 +1,40 @@
+{
+  "description": "delete is decided by the matched rules; expunge wins over trash when continued rules disagree.",
+  "config": {
+    "notifier": [
+      { "name": "ops", "type": "webhook", "url": "https://example.invalid/ops" }
+    ],
+    "rule": [
+      { "name": "trash-backups", "subject": "backup", "notify": ["ops"], "delete": "trash", "continue": true },
+      { "name": "expunge-spam", "from": "spam@", "notify": [], "delete": "expunge" },
+      { "name": "keep-alerts", "subject": "alert", "notify": ["ops"] }
+    ]
+  },
+  "cases": [
+    {
+      "name": "notify and then trash",
+      "mail": { "from": "a@b", "subject": "backup done" },
+      "expect": { "rules": ["trash-backups"], "notify": ["ops"], "delete": "trash" }
+    },
+    {
+      "name": "delete-only rule",
+      "mail": { "from": "spam@example.com", "subject": "buy now" },
+      "expect": { "rules": ["expunge-spam"], "notify": [], "delete": "expunge" }
+    },
+    {
+      "name": "expunge wins over trash",
+      "mail": { "from": "spam@example.com", "subject": "backup offer" },
+      "expect": { "rules": ["trash-backups", "expunge-spam"], "notify": ["ops"], "delete": "expunge" }
+    },
+    {
+      "name": "a later rule without delete keeps an earlier delete",
+      "mail": { "from": "a@b", "subject": "backup alert" },
+      "expect": { "rules": ["trash-backups", "keep-alerts"], "notify": ["ops"], "delete": "trash" }
+    },
+    {
+      "name": "no delete by default",
+      "mail": { "from": "a@b", "subject": "alert" },
+      "expect": { "rules": ["keep-alerts"], "notify": ["ops"], "delete": null }
+    }
+  ]
+}

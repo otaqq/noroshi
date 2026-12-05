@@ -1,0 +1,72 @@
+{
+  "description": "Each condition on its own and combined (AND). Text conditions are case-insensitive substrings; subject_regex is a regex as written.",
+  "config": {
+    "mailbox": [
+      { "name": "alerts", "host": "imap.example.com", "username": "u", "password": "p" }
+    ],
+    "notifier": [
+      { "name": "ops", "type": "webhook", "url": "https://example.invalid/ops" }
+    ],
+    "rule": [
+      { "name": "by-from", "from": "Wordpress@Example.com", "notify": ["ops"], "continue": true },
+      { "name": "by-to", "to": "security@", "notify": ["ops"], "continue": true },
+      { "name": "by-subject", "subject": "wordfence", "notify": ["ops"], "continue": true },
+      { "name": "by-regex", "subject_regex": "^\\[(?:Backup|Cron)\\] FAILED", "notify": ["ops"], "continue": true },
+      { "name": "by-mailbox", "mailbox": "alerts", "notify": ["ops"], "continue": true },
+      { "name": "japanese", "subject": "不正ログイン", "notify": ["ops"], "continue": true },
+      { "name": "combined", "from": "monitor@", "subject": "down", "notify": ["ops"], "continue": true }
+    ]
+  },
+  "cases": [
+    {
+      "name": "from matches case-insensitively",
+      "mail": { "from": "wordpress@example.com", "subject": "hello" },
+      "expect": { "rules": ["by-from"], "notify": ["ops"], "delete": null }
+    },
+    {
+      "name": "to matches any To/Cc address",
+      "mail": { "from": "a@b", "to": ["me@example.com", "Security@Example.com"], "subject": "hello" },
+      "expect": { "rules": ["by-to"], "notify": ["ops"], "delete": null }
+    },
+    {
+      "name": "subject substring is case-insensitive",
+      "mail": { "from": "a@b", "subject": "[WORDFENCE Alert] admin login" },
+      "expect": { "rules": ["by-subject"], "notify": ["ops"], "delete": null }
+    },
+    {
+      "name": "subject_regex matches",
+      "mail": { "from": "a@b", "subject": "[Cron] FAILED nightly" },
+      "expect": { "rules": ["by-regex"], "notify": ["ops"], "delete": null }
+    },
+    {
+      "name": "subject_regex is case-sensitive unless (?i)",
+      "mail": { "from": "a@b", "subject": "[cron] failed nightly" },
+      "expect": { "rules": [], "notify": [], "delete": null }
+    },
+    {
+      "name": "mailbox condition needs the same mailbox",
+      "mail": { "mailbox": "alerts", "from": "a@b", "subject": "hello" },
+      "expect": { "rules": ["by-mailbox"], "notify": ["ops"], "delete": null }
+    },
+    {
+      "name": "mailbox condition never matches mail from outside the watcher",
+      "mail": { "from": "a@b", "subject": "hello" },
+      "expect": { "rules": [], "notify": [], "delete": null }
+    },
+    {
+      "name": "Japanese subject",
+      "mail": { "from": "a@b", "subject": "【重要】不正ログインを検知しました" },
+      "expect": { "rules": ["japanese"], "notify": ["ops"], "delete": null }
+    },
+    {
+      "name": "combined conditions need all to match",
+      "mail": { "from": "monitor@example.com", "subject": "site DOWN" },
+      "expect": { "rules": ["combined"], "notify": ["ops"], "delete": null }
+    },
+    {
+      "name": "combined conditions fail if one does not match",
+      "mail": { "from": "monitor@example.com", "subject": "site up" },
+      "expect": { "rules": [], "notify": [], "delete": null }
+    }
+  ]
+}

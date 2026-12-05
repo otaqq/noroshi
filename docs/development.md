@@ -24,6 +24,7 @@ noroshi/
 ├── packages/emdash/      # noroshi-emdash (EmDash plugin)
 ├── wp/noroshi/           # noroshi-wp (WordPress plugin)
 ├── docs/                 # shared specs and design
+├── fixtures/             # shared test fixtures run by every implementation
 └── tmp/                  # local scratch, not tracked
 ```
 

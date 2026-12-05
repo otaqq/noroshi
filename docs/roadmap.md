@@ -4,11 +4,13 @@
 
 - Repository layout, license, shared docs (design, config spec, notifiers).
 - Rust workspace with an empty `noroshi` binary crate.
+- Watcher spec: no seen flag, rule `delete`, web UI, deployment targets.
+- `noroshi` library: config loading and validation; rule matching with shared fixtures (`fixtures/rules/`).
 
 ## Next: `noroshi` watcher v0.1
 
-1. Config loading and validation (`state`, `mailbox`, `notifier`, `rule`), including `*_env` secrets.
-2. Rule matching (pure, unit-tested; fixtures reusable by the other implementations).
+1. ~~Config loading and validation~~ (done).
+2. ~~Rule matching~~ (done).
 3. Notifiers: `slack`, `discord`, `webhook` first; then `teams`, `google-chat`, `telegram`. Retry with backoff.
 4. IMAP: connect (TLS), fetch with `BODY.PEEK[]` since the last UID, IDLE loop with re-issue and reconnect backoff. Multiple mailboxes (Gmail with an app password).
 5. State file for last processed UID / UIDVALIDITY; start from `UIDNEXT` when there is none.
