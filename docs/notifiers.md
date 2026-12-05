@@ -1,15 +1,24 @@
 # Notifiers
 
-How each notifier type is addressed. Payload details are to be confirmed against each vendor's current docs when implementing; this page records the decisions.
+How each notifier type is addressed and what is sent. Limits were checked against the vendors' docs in December 2026.
 
-| `type` | Mechanism | Needs | Text limit (approx.) | Notes |
+| `type` | Mechanism | Needs | What is sent | Limits applied |
 |---|---|---|---|---|
-| `slack` | Incoming Webhook, `POST` JSON | `url` | ~40k chars per message; keep well under | Use Block Kit with a plain-text fallback. |
-| `discord` | Channel webhook, `POST` JSON | `url` | 2000 chars `content`; 4096 in an embed description | Use one embed: title = subject, description = body. |
-| `teams` | Workflows (Power Automate) webhook, `POST` JSON | `url` | — | Legacy Office 365 connectors are retired; use the Workflows "post to a channel when a webhook request is received" template. Send an Adaptive Card. |
-| `google-chat` | Space webhook, `POST` JSON | `url` | 4096 chars `text` | Simple `text` message first; cards later. |
-| `telegram` | Bot API `sendMessage` | `token`, `chat_id` | 4096 chars | Plain text (avoid MarkdownV2 escaping pitfalls). |
-| `webhook` | `POST` JSON to any URL | `url`, optional `headers` | none | Payload below. For services not listed here and for custom receivers. |
+| `slack` | Incoming Webhook, `POST` JSON | `url` | Block Kit: `header` (subject), `section` (body), `context` (from, to, date, rule, mailbox), all `plain_text`. Top-level `text` is the subject, escaped (`&`, `<`, `>`), as the notification fallback. | header 150, section 3000, context 2000. Slack rejects the whole message (`invalid_blocks`) instead of truncating, so noroshi cuts first. |
+| `discord` | Channel webhook, `POST` JSON | `url` | One embed: title = subject, description = body, fields From / To / Rule / Mailbox, `timestamp` = date. `allowed_mentions: {"parse": []}` so `@everyone` or `<@id>` in a mail never pings anyone. | title 256, field 1024, description 4096 and at most what keeps the embed under the 6000 total. |
+| `teams` | Workflows (Power Automate) webhook, `POST` JSON | `url` | `{"type": "message", "attachments": [Adaptive Card 1.4]}`: a bold `TextBlock` (subject), a `FactSet` (meta), a `TextBlock` (body). Legacy Office 365 connectors are retired; use the Workflows "post to a channel when a webhook request is received" template. | title 1000, body 20000 (Teams messages are limited to about 28 KB). |
+| `google-chat` | Space webhook, `POST` JSON | `url` | `{"text": …}`: subject, one `Label: value` line per meta field, blank line, body. | 4096 |
+| `telegram` | Bot API `sendMessage` | `token`, `chat_id` | Same text as Google Chat, no `parse_mode` (plain text, nothing to escape), link previews off. | 4096 |
+| `webhook` | `POST` JSON to any URL | `url`, optional `headers` | The generic payload below, untruncated. For services not listed here and for custom receivers. | none |
+
+Lengths are counted in UTF-16 code units, which is never less than the vendors' character counts; a cut text ends with `…`. An empty subject is sent as `(no subject)`.
+
+## Delivery
+
+- One HTTP `POST` per notifier, 10 s timeout. Any 2xx is success.
+- Retries: 408, 429, 5xx and connection/TLS/timeout errors are retried after 1 s, 5 s and 25 s. `Retry-After` (seconds) is honoured up to 60 s. Other 4xx are not retried, since the payload or URL is wrong and retrying will not help.
+- Error messages keep the status and up to 300 characters of the response body, and never the URL: for most chat webhooks the URL is the secret, and for Telegram it contains the bot token.
+- TLS uses rustls with the Mozilla root certificates compiled in (`webpki-roots`), so no CA bundle is needed on the host or in the image.
 
 ## Generic webhook payload
 

@@ -81,7 +81,7 @@ Static sites (Hugo, Jekyll, Astro static output) have no server-side runtime at 
 | Language | Rust | Small resident memory, single static binary, no runtime to install. |
 | Async runtime | `tokio` | De facto standard; required by the IMAP and HTTP crates below. |
 | IMAP | `async-imap` | Supports IDLE. |
-| TLS | `rustls` (no OpenSSL) | Enables fully static musl builds; no system library dependency. |
+| TLS | `rustls` with the `ring` provider (no OpenSSL, no aws-lc) | Enables fully static musl builds without a C toolchain for crypto; no system library dependency. Roots from `webpki-roots`. |
 | HTTP | `reqwest` with `rustls` | Webhook delivery. |
 | Config | `serde` + `toml` | Matches the shared spec. |
 | Distribution | `dist` (formerly cargo-dist) on GitHub Actions | Builds Linux x86_64/aarch64 (static musl), macOS, Windows; publishes GitHub Releases, installer scripts, optional Homebrew. |
