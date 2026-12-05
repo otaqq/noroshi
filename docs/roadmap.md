@@ -10,6 +10,7 @@
 - IMAP watch loop: TLS, `BODY.PEEK[]` fetch after the last UID, IDLE with re-issue, reconnect backoff.
 - State file per mailbox, replaced atomically.
 - Mail decoding to UTF-8 with shared fixtures (`fixtures/mail/`), including ISO-2022-JP and Shift_JIS.
+- Rule `delete` action: `trash` via SPECIAL-USE and `UID MOVE`, `expunge` via `UID EXPUNGE`. IMAP tests run against Dovecot.
 
 ## Next: `noroshi` watcher v0.1
 
@@ -19,7 +20,7 @@
 4. ~~IMAP watch loop~~ (done; tested against GreenMail; Gmail login not yet tried). Running all configured mailboxes together comes with `noroshi run` in step 8.
 5. ~~State file~~ (done).
 6. ~~Mail decoding~~ (done).
-7. Rule `delete` action: `trash` (SPECIAL-USE + `UID MOVE`) and `expunge` (`UID EXPUNGE`).
+7. ~~Rule `delete` action~~ (done).
 8. `noroshi run` (watch every mailbox: parse, match, notify), `noroshi check` (validate config, test connections) and `noroshi send` (send a test notification; also the CLI integration path).
 9. systemd unit and Docker Compose example.
 10. Measure resident memory and binary size; record the numbers in the README.

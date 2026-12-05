@@ -13,7 +13,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use async_imap::types::UnsolicitedResponse;
+use async_imap::types::{NameAttribute, UnsolicitedResponse};
 use async_imap::{Client, Session};
 use futures_util::TryStreamExt;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -213,9 +213,13 @@ async fn session<C: Connector, H: Handler, S: StateStore>(
     .map_err(|_| WatchError::Timeout("login"))?
     .map_err(|(e, _)| WatchError::Login(e.to_string()))?;
 
-    let has_idle = command("CAPABILITY", t, session.capabilities())
-        .await?
-        .has_str("IDLE");
+    let caps = command("CAPABILITY", t, session.capabilities()).await?;
+    let has_idle = caps.has_str("IDLE");
+    let support = DeleteSupport {
+        trash: find_trash(&mut session, t).await?,
+        can_move: caps.has_str("MOVE"),
+        uidplus: caps.has_str("UIDPLUS"),
+    };
     let info = command("SELECT", t, session.select(&mailbox.folder)).await?;
     let uid_validity = info.uid_validity.ok_or(WatchError::NoUidValidity)?;
     let uid_next = match info.uid_next {
@@ -248,7 +252,16 @@ async fn session<C: Connector, H: Handler, S: StateStore>(
     loop {
         // Anything queued so far is covered by the fetch below.
         while session.unsolicited_responses.try_recv().is_ok() {}
-        fetch_new(&mut session, mailbox, handler, state, &mut progress, t).await?;
+        fetch_new(
+            &mut session,
+            mailbox,
+            handler,
+            state,
+            &support,
+            &mut progress,
+            t,
+        )
+        .await?;
 
         if !has_idle {
             tokio::time::sleep(opts.poll_interval).await;
@@ -273,12 +286,13 @@ async fn session<C: Connector, H: Handler, S: StateStore>(
 }
 
 /// Hands every message newer than `progress.last_uid` to the handler, oldest first,
-/// saving progress after each one.
+/// saving progress after each one and then carrying out the handler's delete action.
 async fn fetch_new<T, H: Handler, S: StateStore>(
     session: &mut Session<T>,
     mailbox: &Mailbox,
     handler: &H,
     state: &S,
+    support: &DeleteSupport,
     progress: &mut MailboxState,
     t: Duration,
 ) -> Result<(), WatchError>
@@ -310,7 +324,7 @@ where
             .and_then(|f| f.body())
             .map(<[u8]>::to_vec);
 
-        match raw {
+        let action = match raw {
             Some(raw) => {
                 let message = Incoming {
                     mailbox: mailbox.name.clone(),
@@ -318,25 +332,162 @@ where
                     uid,
                     raw,
                 };
-                if let Some(action) = handler.handle(message).await {
-                    tracing::warn!(mailbox = %mailbox.name, uid, ?action, "delete is not implemented yet");
-                }
+                handler.handle(message).await
             }
             // Expunged by someone else in the meantime.
-            None => tracing::debug!(mailbox = %mailbox.name, uid, "message vanished before fetch"),
-        }
+            None => {
+                tracing::debug!(mailbox = %mailbox.name, uid, "message vanished before fetch");
+                None
+            }
+        };
+        // Save first: if deleting fails or the connection drops now, the
+        // message stays in the mailbox but is not notified a second time.
         progress.last_uid = uid;
         state
             .save(&mailbox.name, *progress)
             .map_err(WatchError::State)?;
+        if let Some(action) = action {
+            delete(session, mailbox, support, uid, action, t).await?;
+        }
     }
+    Ok(())
+}
+
+/// What the server offers for deleting, looked up once per session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct DeleteSupport {
+    /// The folder with the SPECIAL-USE attribute `\Trash` (RFC 6154), if any.
+    trash: Option<String>,
+    /// `MOVE` (RFC 6851).
+    can_move: bool,
+    /// `UIDPLUS` (RFC 4315), for `UID EXPUNGE`.
+    uidplus: bool,
+}
+
+/// Finds the trash folder by its SPECIAL-USE attribute; its name is localized,
+/// so it is never guessed.
+async fn find_trash<T>(session: &mut Session<T>, t: Duration) -> Result<Option<String>, WatchError>
+where
+    T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
+{
+    let names: Vec<_> = command("LIST", t, async {
+        session.list(Some(""), Some("*")).await?.try_collect().await
+    })
+    .await?;
+    Ok(names
+        .iter()
+        .find(|n| n.attributes().contains(&NameAttribute::Trash))
+        .map(|n| n.name().to_string()))
+}
+
+/// Carries out a rule's delete action on one message. A refusal by the server
+/// (NO/BAD) or a missing capability is logged and the message is left in
+/// place; connection errors end the session as usual.
+async fn delete<T>(
+    session: &mut Session<T>,
+    mailbox: &Mailbox,
+    support: &DeleteSupport,
+    uid: u32,
+    action: DeleteAction,
+    t: Duration,
+) -> Result<(), WatchError>
+where
+    T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
+{
+    let name = mailbox.name.as_str();
+    let uid_set = uid.to_string();
+    let result = match action {
+        DeleteAction::Trash => match &support.trash {
+            None => {
+                tracing::error!(
+                    mailbox = name,
+                    uid,
+                    "cannot move to the trash: no folder has the SPECIAL-USE attribute \\Trash; message left in place"
+                );
+                return Ok(());
+            }
+            Some(trash) if *trash == mailbox.folder => {
+                tracing::warn!(
+                    mailbox = name,
+                    uid,
+                    "the watched folder is the trash folder; message left in place"
+                );
+                return Ok(());
+            }
+            Some(trash) if support.can_move => {
+                command("UID MOVE", t, session.uid_mv(&uid_set, trash)).await
+            }
+            Some(trash) if support.uidplus => {
+                match command("UID COPY", t, session.uid_copy(&uid_set, trash)).await {
+                    Ok(()) => expunge_one(session, &uid_set, t).await,
+                    Err(e) => Err(e),
+                }
+            }
+            Some(_) => {
+                tracing::error!(
+                    mailbox = name,
+                    uid,
+                    "cannot move to the trash: the server has neither MOVE nor UIDPLUS; message left in place"
+                );
+                return Ok(());
+            }
+        },
+        DeleteAction::Expunge if support.uidplus => expunge_one(session, &uid_set, t).await,
+        DeleteAction::Expunge => {
+            tracing::error!(
+                mailbox = name,
+                uid,
+                "cannot expunge one message: the server lacks UIDPLUS; message left in place"
+            );
+            return Ok(());
+        }
+    };
+    match result {
+        Ok(()) => {
+            tracing::info!(mailbox = name, uid, ?action, "deleted");
+            Ok(())
+        }
+        Err(WatchError::Imap(
+            what,
+            async_imap::error::Error::No(msg) | async_imap::error::Error::Bad(msg),
+        )) => {
+            tracing::error!(mailbox = name, uid, ?action, command = what, reason = %msg, "the server refused to delete; message left in place");
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Sets `\Deleted` on one UID and expunges only that UID, so messages another
+/// client has marked `\Deleted` are left alone.
+async fn expunge_one<T>(
+    session: &mut Session<T>,
+    uid_set: &str,
+    t: Duration,
+) -> Result<(), WatchError>
+where
+    T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
+{
+    let _: Vec<_> = command("UID STORE", t, async {
+        session
+            .uid_store(uid_set, "+FLAGS.SILENT (\\Deleted)")
+            .await?
+            .try_collect()
+            .await
+    })
+    .await?;
+    let _: Vec<_> = command("UID EXPUNGE", t, async {
+        session.uid_expunge(uid_set).await?.try_collect().await
+    })
+    .await?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    //! These tests need an IMAP server without TLS and with any-login accounts,
-    //! e.g. GreenMail: see "IMAP tests" in the development docs.
+    //! These tests need an IMAP server without TLS that accepts any user with
+    //! the password "pw" and has a SPECIAL-USE \\Trash folder: the Dovecot
+    //! container described under "IMAP tests" in the development docs.
     //! Run with `cargo test -- --ignored`.
 
     use super::*;
@@ -353,12 +504,13 @@ mod tests {
         }
     }
 
-    struct Collect(mpsc::UnboundedSender<Incoming>);
+    /// Passes messages to the test and answers every one with the same action.
+    struct Collect(mpsc::UnboundedSender<Incoming>, Option<DeleteAction>);
 
     impl Handler for Collect {
         async fn handle(&self, message: Incoming) -> Option<DeleteAction> {
             self.0.send(message).unwrap();
-            None
+            self.1
         }
     }
 
@@ -423,19 +575,72 @@ mod tests {
         }
     }
 
-    fn start(
-        m: &Mailbox,
-        state: Arc<MemoryStateStore>,
-    ) -> (
+    type Started = (
         tokio::task::JoinHandle<()>,
         mpsc::UnboundedReceiver<Incoming>,
-    ) {
+    );
+
+    fn start(m: &Mailbox, state: Arc<MemoryStateStore>) -> Started {
+        start_with(m, state, None)
+    }
+
+    fn start_with(
+        m: &Mailbox,
+        state: Arc<MemoryStateStore>,
+        action: Option<DeleteAction>,
+    ) -> Started {
         let (tx, rx) = mpsc::unbounded_channel();
         let m = m.clone();
         let task = tokio::spawn(async move {
-            watch(&m, &PlainConnector, &Collect(tx), state.as_ref(), &opts()).await;
+            watch(
+                &m,
+                &PlainConnector,
+                &Collect(tx, action),
+                state.as_ref(),
+                &opts(),
+            )
+            .await;
         });
         (task, rx)
+    }
+
+    /// Subjects in `folder`, in UID order.
+    async fn subjects_in(m: &Mailbox, folder: &str) -> Vec<String> {
+        let mut s = login(m).await;
+        s.select(folder).await.unwrap();
+        let fetched: Vec<_> = s
+            .uid_fetch("1:*", "(UID BODY.PEEK[HEADER.FIELDS (SUBJECT)])")
+            .await
+            .unwrap()
+            .try_collect()
+            .await
+            .unwrap();
+        s.logout().await.unwrap();
+        let mut out: Vec<(u32, String)> = fetched
+            .iter()
+            .filter_map(|f| {
+                let header = String::from_utf8_lossy(f.header()?).to_string();
+                let subject = header.trim().strip_prefix("Subject: ")?.to_string();
+                Some((f.uid?, subject))
+            })
+            .collect();
+        out.sort();
+        out.into_iter().map(|(_, s)| s).collect()
+    }
+
+    /// Polls until `check` holds, for at most 10 s.
+    async fn eventually<F, Fut>(what: &str, mut check: F)
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = bool>,
+    {
+        for _ in 0..100 {
+            if check().await {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("timed out waiting for: {what}");
     }
 
     async fn next(rx: &mut mpsc::UnboundedReceiver<Incoming>) -> Incoming {
@@ -483,7 +688,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "needs an IMAP test server (GreenMail)"]
+    #[ignore = "needs the IMAP test server (Dovecot)"]
     async fn first_start_skips_old_mail_and_delivers_new_mail_without_marking_it_seen() {
         let m = mailbox();
         append(&m, "old").await;
@@ -513,7 +718,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "needs an IMAP test server (GreenMail)"]
+    #[ignore = "needs the IMAP test server (Dovecot)"]
     async fn resumes_after_the_saved_uid_in_order() {
         let m = mailbox();
         for s in ["one", "two", "three"] {
@@ -536,7 +741,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "needs an IMAP test server (GreenMail)"]
+    #[ignore = "needs the IMAP test server (Dovecot)"]
     async fn changed_uidvalidity_starts_from_new_mail() {
         let m = mailbox();
         append(&m, "before").await;
@@ -565,7 +770,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "needs an IMAP test server (GreenMail)"]
+    #[ignore = "needs the IMAP test server (Dovecot)"]
     async fn many_messages_arriving_together_are_all_delivered() {
         let m = mailbox();
         let state = Arc::new(MemoryStateStore::default());
@@ -577,6 +782,55 @@ mod tests {
         for i in 0..5 {
             assert_eq!(subject_of(&next(&mut rx).await), format!("burst {i}"));
         }
+        task.abort();
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the IMAP test server (Dovecot)"]
+    async fn trash_moves_the_message_to_the_special_use_trash_folder() {
+        let m = mailbox();
+        let state = Arc::new(MemoryStateStore::default());
+        let (task, mut rx) = start_with(&m, state.clone(), Some(DeleteAction::Trash));
+        wait_until_watching(&state, &m.name).await;
+        append(&m, "to trash").await;
+        assert_eq!(subject_of(&next(&mut rx).await), "to trash");
+
+        eventually("the message is in Trash", || async {
+            subjects_in(&m, "Trash").await == ["to trash"]
+        })
+        .await;
+        assert!(subjects_in(&m, "INBOX").await.is_empty());
+        task.abort();
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the IMAP test server (Dovecot)"]
+    async fn expunge_removes_only_that_message() {
+        let m = mailbox();
+        // Another client has marked an old message \\Deleted without expunging it.
+        append(&m, "marked by someone else").await;
+        let mut other = login(&m).await;
+        other.select("INBOX").await.unwrap();
+        let _: Vec<_> = other
+            .uid_store("1", "+FLAGS.SILENT (\\Deleted)")
+            .await
+            .unwrap()
+            .try_collect()
+            .await
+            .unwrap();
+        other.logout().await.unwrap();
+
+        let state = Arc::new(MemoryStateStore::default());
+        let (task, mut rx) = start_with(&m, state.clone(), Some(DeleteAction::Expunge));
+        wait_until_watching(&state, &m.name).await;
+        append(&m, "to expunge").await;
+        assert_eq!(subject_of(&next(&mut rx).await), "to expunge");
+
+        eventually("only the new message is expunged", || async {
+            subjects_in(&m, "INBOX").await == ["marked by someone else"]
+        })
+        .await;
+        assert!(subjects_in(&m, "Trash").await.is_empty());
         task.abort();
     }
 }

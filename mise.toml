@@ -2,14 +2,14 @@
 rust = "1.99"
 node = "26"
 
-[tasks.greenmail-up]
-description = "Start GreenMail (IMAP on 127.0.0.1:3143, any login accepted) for the IMAP tests"
-run = "docker run -d --rm --name noroshi-greenmail -p 127.0.0.1:3143:3143 greenmail/standalone:2.1.16"
+[tasks.imap-up]
+description = "Start Dovecot for the IMAP tests (IMAP on 127.0.0.1:3143, any user, password pw)"
+run = "docker run -d --rm --name noroshi-dovecot -e USER_PASSWORD=pw -p 127.0.0.1:3143:31143 -v ./dev/dovecot/noroshi-test.conf:/etc/dovecot/conf.d/noroshi-test.conf:ro dovecot/dovecot:2.4.5"
 
-[tasks.greenmail-down]
-description = "Stop GreenMail"
-run = "docker stop noroshi-greenmail"
+[tasks.imap-down]
+description = "Stop the IMAP test server"
+run = "docker stop noroshi-dovecot"
 
 [tasks.test-imap]
-description = "Run the ignored IMAP tests against GreenMail (start it with greenmail-up)"
+description = "Run the ignored IMAP tests (start the server with imap-up)"
 run = "cargo test -p noroshi watch:: -- --ignored --skip tls_connector"

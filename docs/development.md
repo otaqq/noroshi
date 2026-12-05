@@ -23,6 +23,7 @@ noroshi/
 ├── packages/core/        # @noroshi/core (TypeScript library)
 ├── packages/emdash/      # noroshi-emdash (EmDash plugin)
 ├── wp/noroshi/           # noroshi-wp (WordPress plugin)
+├── dev/                  # files for local development (test server config)
 ├── docs/                 # shared specs and design
 ├── fixtures/             # shared test fixtures run by every implementation
 │   ├── rules/            #   rule matching cases (JSON)
@@ -38,15 +39,15 @@ cargo test                 # unit tests, including the shared fixtures
 
 ### IMAP tests
 
-The watcher tests talk to a real IMAP server: [GreenMail](https://greenmail-mail-test.github.io/greenmail/) in Docker, which accepts any login and creates the account on first use. They are `#[ignore]`d in a plain `cargo test`.
+The watcher tests talk to a real IMAP server: Dovecot in Docker (`dovecot/dovecot`), with [dev/dovecot/noroshi-test.conf](../dev/dovecot/noroshi-test.conf) added to allow plain-text login and to mark a `Trash` folder with SPECIAL-USE `\Trash`. Any user name logs in with the password `pw`, and each test uses a fresh account. Dovecot has everything the watcher uses: IDLE, MOVE, UIDPLUS and SPECIAL-USE. The tests are `#[ignore]`d in a plain `cargo test`.
 
 ```bash
-mise run greenmail-up      # IMAP on 127.0.0.1:3143 (plain text)
+mise run imap-up           # IMAP on 127.0.0.1:3143 (plain text)
 mise run test-imap         # cargo test -p noroshi watch:: -- --ignored
-mise run greenmail-down
+mise run imap-down
 ```
 
-Set `NOROSHI_TEST_IMAP=host:port` to use another server. GreenMail has IDLE, MOVE and UIDPLUS but not SPECIAL-USE, so the `delete = "trash"` tests will need a server that has it (e.g. Dovecot).
+Set `NOROSHI_TEST_IMAP=host:port` to use another server with the same setup.
 
 `tls_connector_verifies_a_public_server_with_the_bundled_roots` connects to `imap.gmail.com:993` (greeting only, no login) to check TLS with the bundled roots; it needs network access and is skipped by `test-imap`.
 

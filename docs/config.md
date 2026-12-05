@@ -122,10 +122,12 @@ Shared test fixtures for matching live in `fixtures/rules/` (JSON, same field na
 
 ### `delete`
 
-- Runs only after every notifier of the rule has succeeded, so a failed alert is never lost. A rule with `notify = []` deletes right away.
+- Runs only after every notifier of the rule has succeeded, so a failed alert is never lost. A rule with `notify = []` deletes right away. Progress is saved before deleting, so if deleting fails the message stays in the mailbox but is not notified again.
 - When several matching rules (`continue = true`) set `delete`, `"expunge"` wins over `"trash"`.
 - `"trash"` finds the trash folder by its SPECIAL-USE attribute `\Trash` (RFC 6154), because the name is localized (for example `[Gmail]/Trash`, `[Gmail]/ゴミ箱`), and moves the message with `UID MOVE` (RFC 6851). In Gmail, removing a message from `INBOX` only archives it, so `"trash"` is the way to delete there.
-- `"expunge"` sets `\Deleted` and runs `UID EXPUNGE` (RFC 4315) on that UID only, so messages another client has marked `\Deleted` are not expunged with it. Servers without UIDPLUS reject the config at startup.
+- `"trash"` on a server without MOVE falls back to `UID COPY` + `\Deleted` + `UID EXPUNGE`.
+- `"expunge"` sets `\Deleted` and runs `UID EXPUNGE` (RFC 4315) on that UID only, so messages another client has marked `\Deleted` are not expunged with it.
+- When the server cannot do what is asked (no `\Trash` folder, no UIDPLUS, or it answers NO), the error is logged and the message is left in place; watching goes on. `noroshi check` reports these cases before they happen.
 
 ## Open questions
 
