@@ -7,19 +7,28 @@
 
 ## Next: `noroshi` watcher v0.1
 
-1. Config loading and validation (`mailbox`, `notifier`, `rule`), including `*_env` secrets.
+1. Config loading and validation (`state`, `mailbox`, `notifier`, `rule`), including `*_env` secrets.
 2. Rule matching (pure, unit-tested; fixtures reusable by the other implementations).
-3. Notifiers: `slack`, `discord`, `webhook` first; then `teams`, `google-chat`, `telegram`.
-4. IMAP: connect (TLS), fetch unseen since last UID, IDLE loop with re-issue and reconnect backoff.
-5. State file for last processed UID / UIDVALIDITY.
-6. `noroshi check` (validate config, test connections) and `noroshi send` (send a test notification; also the CLI integration path).
-7. Measure resident memory and binary size; record the numbers in the README.
-8. Release automation with `dist`; container image.
+3. Notifiers: `slack`, `discord`, `webhook` first; then `teams`, `google-chat`, `telegram`. Retry with backoff.
+4. IMAP: connect (TLS), fetch with `BODY.PEEK[]` since the last UID, IDLE loop with re-issue and reconnect backoff. Multiple mailboxes (Gmail with an app password).
+5. State file for last processed UID / UIDVALIDITY; start from `UIDNEXT` when there is none.
+6. Mail decoding to UTF-8, including Japanese charsets.
+7. Rule `delete` action: `trash` (SPECIAL-USE + `UID MOVE`) and `expunge` (`UID EXPUNGE`).
+8. `noroshi check` (validate config, test connections) and `noroshi send` (send a test notification; also the CLI integration path).
+9. systemd unit and Docker Compose example.
+10. Measure resident memory and binary size; record the numbers in the README.
+11. Release automation with `dist`; container image.
+
+## Then: v0.2
+
+- Web UI: status, recent notifications, resend; `/healthz` and `noroshi healthcheck`.
+- Helm chart.
+- Config reload on `SIGHUP`.
 
 ## Later
 
 - `noroshi-wp`: `wp_mail` hook, settings page, same fields as config.md.
 - `@noroshi/core` and `noroshi-emdash`.
 - Shared test fixtures (mail samples → expected notification) run by all three implementations.
-- OAuth2 (XOAUTH2) for Gmail / Microsoft 365.
+- OAuth2 (XOAUTH2) for Gmail / Microsoft 365 (Microsoft 365 is unsupported until then).
 - More notifiers (see notifiers.md, "Candidates for later").

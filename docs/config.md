@@ -7,6 +7,14 @@ This is the single configuration model shared by every noroshi component. The wa
 ## Example (watcher, TOML)
 
 ```toml
+# Watcher only: where the state file lives (default shown).
+[state]
+dir = "/var/lib/noroshi"
+
+# Watcher only: status page and resend button. Omit the section to disable.
+[web]
+listen = "127.0.0.1:7878"
+
 # Mailboxes to watch (watcher only; ignored by the plugins).
 [[mailbox]]
 name     = "alerts"
@@ -35,9 +43,30 @@ subject = "Wordfence"
 notify  = ["ops-slack", "ops-discord"]
 
 [[rule]]
+name    = "newsletter"
+from    = "news@example.com"
+notify  = []          # do not notify...
+delete  = "trash"     # ...but move it to the trash
+
+[[rule]]
 name    = "everything-else"
 notify  = []          # explicit drop
 ```
+
+## `state` (watcher only)
+
+| Field | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `dir` | string | no | `"/var/lib/noroshi"` | One small file per mailbox (last processed UID and UIDVALIDITY). Must be writable and persistent (a volume in Docker, a PVC in Kubernetes). |
+
+## `web` (watcher only)
+
+| Field | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `listen` | string | no | `"127.0.0.1:7878"` | Address of the status page. The page has **no authentication**: keep it on loopback, or put it behind something that authenticates. |
+| `history` | integer | no | `200` | Number of recent notifications kept in memory. |
+
+Without a `[web]` section the page is not served. `/healthz` is served on the same listener.
 
 ## `mailbox` (watcher only)
 
@@ -47,10 +76,12 @@ notify  = []          # explicit drop
 | `host` | string | yes | | IMAP server. |
 | `port` | integer | no | `993` | Implicit TLS. STARTTLS is not planned. |
 | `username` | string | yes | | |
-| `password` / `password_env` | string | one of | | Prefer `password_env`. |
+| `password` / `password_env` | string | one of | | Prefer `password_env`. For Gmail use an app password (requires 2-Step Verification). |
 | `folder` | string | no | `"INBOX"` | |
-| `mark_seen` | bool | no | `false` | Set `\Seen` after forwarding. |
-| `move_to` | string | no | | Move to this folder after forwarding. |
+
+One `mailbox` entry is one IMAP connection watching one folder. To watch several folders of the same account, add one entry per folder (Gmail allows 15 simultaneous IMAP connections per account).
+
+The watcher never sets `\Seen`: messages are fetched with `BODY.PEEK[]`. The only change it makes to a mailbox is the `delete` action of a rule.
 
 ## `notifier`
 
@@ -79,11 +110,20 @@ Every secret-bearing field `X` also accepts `X_env`, naming an environment varia
 | `subject_regex` | string | no | Regex match; wins over `subject` if both set. |
 | `notify` | array of string | yes | Notifier names. Empty array = drop the message. |
 | `continue` | bool | no | Default `false`. If `true`, keep evaluating later rules after a match. |
+| `delete` | string | no | Watcher only. `"trash"`: move the message to the trash folder. `"expunge"`: delete it permanently. Omitted: leave the message alone. |
 
-Matching: all specified conditions must match (AND). A rule with no conditions matches everything. If no rule matches, the message is dropped.
+Matching: all specified conditions must match (AND). A rule with no conditions matches everything. If no rule matches, the message is dropped. OR is expressed with several rules that notify the same notifiers.
+
+### `delete`
+
+- Runs only after every notifier of the rule has succeeded, so a failed alert is never lost. A rule with `notify = []` deletes right away.
+- When several matching rules (`continue = true`) set `delete`, `"expunge"` wins over `"trash"`.
+- `"trash"` finds the trash folder by its SPECIAL-USE attribute `\Trash` (RFC 6154), because the name is localized (for example `[Gmail]/Trash`, `[Gmail]/ゴミ箱`), and moves the message with `UID MOVE` (RFC 6851). In Gmail, removing a message from `INBOX` only archives it, so `"trash"` is the way to delete there.
+- `"expunge"` sets `\Deleted` and runs `UID EXPUNGE` (RFC 4315) on that UID only, so messages another client has marked `\Deleted` are not expunged with it. Servers without UIDPLUS reject the config at startup.
 
 ## Open questions
 
 - Should there be a global default rule instead of "no match = drop"?
+- Negated conditions (`not_from`, `not_subject`, …)?
 - Body matching (`body` / `body_regex`)? Useful, but makes HTML mail handling part of the contract.
 - Rate limiting per rule (for alert storms).

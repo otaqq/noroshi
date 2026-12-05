@@ -10,6 +10,8 @@ noroshi relays such emails to a chat app quickly, with filtering so that only al
 
 - **Fast:** an alert reaches chat within seconds of being sent or received (IMAP IDLE, not polling, where the server supports it).
 - **Small and boring to run:** the mailbox watcher is a single static binary with a small, steady memory footprint, suitable for a tiny VPS, a NAS, or a container.
+- **No database:** everything is configured in one file; the only thing the watcher writes is a small state file per mailbox.
+- **Leaves the mailbox as it is:** the watcher never marks messages as read. Deleting is opt-in per rule.
 - **One configuration model** across every component, so that docs, examples and mental models carry over.
 - **Major chat apps out of the box,** plus a generic webhook for everything else.
 - **No message content leaves except to the configured notifiers.** No telemetry.
@@ -18,6 +20,7 @@ noroshi relays such emails to a chat app quickly, with filtering so that only al
 
 - Not a mail server, not an MTA, not a mailing-list manager.
 - Not a two-way bridge: chat replies are not turned back into email.
+- No database and no config editing in the web UI.
 - Not a general notification hub with retries queues, escalation policies and on-call schedules. Use a real incident tool for that; noroshi can feed it via webhook.
 - No per-language ports of the library beyond PHP (WordPress) and TypeScript (EmDash / Astro / Node). Anything else uses the watcher or the generic CLI path — see *Scope boundary* below.
 
@@ -82,15 +85,41 @@ Static sites (Hugo, Jekyll, Astro static output) have no server-side runtime at 
 | HTTP | `reqwest` with `rustls` | Webhook delivery. |
 | Config | `serde` + `toml` | Matches the shared spec. |
 | Distribution | `dist` (formerly cargo-dist) on GitHub Actions | Builds Linux x86_64/aarch64 (static musl), macOS, Windows; publishes GitHub Releases, installer scripts, optional Homebrew. |
-| Container | `scratch`/distroless image with the static binary | No shell or libc needed. |
+| Container | `scratch`/distroless image with the static binary | No shell or libc needed. CA roots come from `webpki-roots`, so the image needs no certificate bundle. |
+| Mail parsing | `mail-parser` (to be confirmed) | MIME, encoded-words and legacy charsets such as ISO-2022-JP and Shift_JIS. |
+| Web UI | `axum`, assets embedded in the binary | No separate frontend build to deploy. |
 
 ### Watcher behaviour (planned)
 
-- One task per configured mailbox. Connect, `SELECT` the folder, process unseen messages newer than the last processed UID, then `IDLE`.
+- One task per configured mailbox. Connect, `SELECT` the folder, process messages newer than the last processed UID, then `IDLE`.
 - Re-issue `IDLE` before the server's timeout (RFC 2177 recommends re-issuing at least every 29 minutes); reconnect with backoff on any error.
-- Track the last processed UID (and UIDVALIDITY) per mailbox in a small state file so restarts neither drop nor duplicate alerts.
-- Do not modify the mailbox by default (no flags, no moves). Optional: mark as seen / move to a folder after forwarding.
-- Authentication: password / app password first; OAuth2 (XOAUTH2) for Gmail and Microsoft 365 later.
+- Track the last processed UID and UIDVALIDITY per mailbox in a small state file so restarts neither drop nor duplicate alerts. "Unseen" cannot be used for this, because the watcher does not set `\Seen` and people read the same mailbox with their own clients.
+- No state yet (first start, state file lost) or UIDVALIDITY changed: start from the current `UIDNEXT`, i.e. only mail that arrives from now on. Old unread mail is not replayed, so a first start does not flood the chat.
+- Never set `\Seen`: fetch with `BODY.PEEK[]`. The only modification is a rule's `delete` action (see [config.md](config.md)), done after all of the rule's notifiers have succeeded.
+- Notifier failure: retry a few times with backoff, then give up on that notification, log it at error level and show it as failed in the web UI. The UID still advances, so one broken notifier does not block the mailbox; the web UI's resend button is the way to deliver it later.
+- Decode headers and bodies to UTF-8 (including ISO-2022-JP); shared test fixtures include Japanese mail.
+- Authentication: password / app password. Gmail works with an app password. OAuth2 (XOAUTH2) is later; until then Microsoft 365, which has turned off basic authentication for IMAP, is not supported.
+
+### Web UI
+
+A status page for checking that the watcher works and for recovering from failures. Read-only apart from one action:
+
+- Per mailbox: connection state, last IDLE response, last processed UID.
+- Recent notifications (in memory, `web.history` entries, lost on restart): time, mailbox, subject, matched rule, result per notifier.
+- **Resend** on a failed notification: fetches the message again by UID (after checking UIDVALIDITY) and sends it to the notifiers that failed, then runs the rule's `delete` if all now succeeded.
+- `/healthz` for container health checks.
+
+There is no authentication and no config editing. Config stays in the file (Kubernetes ConfigMaps and Secrets are read-only anyway); the page listens on `127.0.0.1` by default. Reach it with an SSH tunnel or `kubectl port-forward`, or put it behind an authenticating reverse proxy. The page shows subjects and senders, so do not expose it publicly.
+
+### Deployment
+
+| Target | Shape |
+|---|---|
+| systemd | Unit with `DynamicUser=yes` and `StateDirectory=noroshi` (state in `/var/lib/noroshi`); secrets via `EnvironmentFile=` or `LoadCredential=`. |
+| Docker / Compose | Image with only the binary; config mounted read-only, a volume for the state dir, secrets as environment variables. Health check: `noroshi healthcheck` (the image has no shell or curl). |
+| Kubernetes (Helm) | Deployment with `replicas: 1` and `strategy: Recreate` — two running watchers would send every alert twice, and a rolling update briefly runs two. A PVC for the state dir, config from a ConfigMap, secrets from a Secret as environment variables, a checksum annotation so config changes restart the pod. Probes use `exec: noroshi healthcheck`, so the web UI can stay on loopback. |
+
+Config reload (`SIGHUP`, later) re-reads the file without dropping IMAP connections that did not change.
 
 ## Message shape sent to notifiers
 
