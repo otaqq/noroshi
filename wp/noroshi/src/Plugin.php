@@ -25,13 +25,17 @@ final class Plugin {
 	private static $collector;
 
 	/**
-	 * Starts the plugin: hooks into wp_mail() and WP-Cron.
+	 * Starts the plugin: hooks into wp_mail(), WP-Cron and the admin screens, and loads the translations.
 	 *
 	 * @return void
 	 */
 	public static function boot(): void {
 		self::collector();
 		RetryQueue::register();
+		add_action( 'init', array( self::class, 'load_translations' ) );
+		if ( is_admin() ) {
+			AdminPage::register();
+		}
 	}
 
 	/**
@@ -45,5 +49,14 @@ final class Plugin {
 			self::$collector->register();
 		}
 		return self::$collector;
+	}
+
+	/**
+	 * Loads the translations bundled in languages/.
+	 *
+	 * @return void
+	 */
+	public static function load_translations(): void {
+		load_plugin_textdomain( 'noroshi', false, plugin_basename( dirname( __DIR__ ) ) . '/languages' );
 	}
 }

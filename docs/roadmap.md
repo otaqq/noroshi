@@ -50,11 +50,10 @@ Design: design.md, "WordPress notes".
 4. ~~Slack, Discord and webhook notifiers, run against `fixtures/payloads/`, sent with `wp_remote_post`~~ (done; the WordPress HTTP transport is tried end to end in step 9).
 5. ~~The `wp_mail` filter: collect matched mail, convert HTML, send on `shutdown`~~ (done; settings are read from the option the settings page of step 7 writes).
 6. ~~Retry queue with WP-Cron (1, 5, 25 minutes)~~ (done).
-7. Settings page: notifiers and rules, test button.
-8. Recent notifications and resend.
-9. End-to-end test in CI: WordPress in Docker, `wp_mail` to a webhook receiver.
-10. Try it for real: a local WordPress to Slack and Discord.
-11. Release `wp-v0.1.0`: a zip on GitHub Releases.
+7. Settings page: webhook URLs, subject words, test button.
+8. End-to-end test in CI: WordPress in Docker, `wp_mail` to a webhook receiver.
+9. Try it for real: a local WordPress to Slack and Discord.
+10. Release `wp-v0.1.0`: a zip on GitHub Releases.
 
 ## Later
 

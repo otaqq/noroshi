@@ -1,0 +1,98 @@
+# Copyright (C) 2026 otaqq
+# This file is distributed under the GPL-2.0-or-later.
+msgid ""
+msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"POT-Creation-Date: 2026-12-06T13:56:06+00:00\n"
+"Project-Id-Version: noroshi 0.1.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/noroshi\n"
+"X-Domain: noroshi\n"
+"X-Generator: WP-CLI 3.0.1\n"
+
+#. Plugin Name of the plugin
+#: noroshi.php:3
+msgid "noroshi"
+msgstr ""
+
+#. Plugin URI of the plugin
+#: noroshi.php:4
+msgid "https://github.com/otaqq/noroshi"
+msgstr ""
+
+#. Description of the plugin
+#: noroshi.php:5
+msgid "Forwards alert emails sent by WordPress (security plugins, backups, updates) to Slack, Discord or a webhook."
+msgstr ""
+
+#. Author of the plugin
+#: noroshi.php:9
+msgid "otaqq"
+msgstr ""
+
+#. translators: %s: the line as typed
+#: src/AdminPage.php:82
+#, php-format
+msgid "Not an http or https URL, left out: %s"
+msgstr ""
+
+#: src/AdminPage.php:155
+msgid "noroshi test"
+msgstr ""
+
+#. translators: 1: site name, 2: site URL
+#: src/AdminPage.php:157
+#, php-format
+msgid "A test notification from %1$s (%2$s)."
+msgstr ""
+
+#. translators: 1: notifier type and host, 2: the error
+#: src/AdminPage.php:172
+#, php-format
+msgid "%s: sent"
+msgstr ""
+
+#: src/AdminPage.php:172
+#, php-format
+msgid "%1$s: failed, %2$s"
+msgstr ""
+
+#: src/AdminPage.php:191
+msgid "Settings saved."
+msgstr ""
+
+#: src/AdminPage.php:215
+msgid "Add a webhook URL first."
+msgstr ""
+
+#: src/AdminPage.php:250
+msgid "Webhook URLs"
+msgstr ""
+
+#: src/AdminPage.php:253
+msgid "One per line. Slack and Discord webhooks are recognised by their URL; any other URL receives JSON."
+msgstr ""
+
+#: src/AdminPage.php:257
+msgid "Subject contains"
+msgstr ""
+
+#: src/AdminPage.php:260
+msgid "One per line, case-insensitive. Mail whose subject contains any of them is forwarded. Empty: all mail."
+msgstr ""
+
+#: src/AdminPage.php:264
+msgid "Save"
+msgstr ""
+
+#: src/AdminPage.php:269
+msgid "Send test"
+msgstr ""
+
+#: src/AdminPage.php:282
+msgid "Sorry, you are not allowed to manage options for this site."
+msgstr ""
