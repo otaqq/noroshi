@@ -45,12 +45,15 @@ The shared fixtures in `fixtures/` are language-neutral JSON, run by every imple
 The WordPress plugin:
 
 ```bash
-mise run wp-composer install   # once: PHPUnit, WordPress Coding Standards, PHPCompatibility, PHPStan
-mise run wp-test               # PHPUnit
+mise run wp-composer install   # once: PHPUnit, the WordPress test library, WordPress Coding Standards, PHPCompatibility, PHPStan
+mise run wp-db-up              # MySQL 8.4 for the tests inside WordPress (127.0.0.1:13306); mise run wp-db-down stops it
+mise run wp-test               # PHPUnit: unit tests, then tests inside WordPress
 mise run wp-lint               # coding standards and PHPStan
 mise run wp-fix                # fix what the coding standards can fix by themselves
 PHP_VERSION=8.5 mise run wp-test
 ```
+
+Unit tests (`tests/`) run without WordPress. Tests inside WordPress (`tests/WordPress/`, `phpunit-wp.xml.dist`) start WordPress with the plugin through `wp-phpunit`, and drop and recreate the tables of their database on every run. To use another MySQL, set `WP_TESTS_DB_HOST`, `WP_TESTS_DB_NAME`, `WP_TESTS_DB_USER` and `WP_TESTS_DB_PASSWORD`. CI runs them on PHP 7.4 with WordPress 6.4 (the lowest supported pair) and on PHP 8.3 and 8.5 with the latest WordPress.
 
 ### IMAP tests
 

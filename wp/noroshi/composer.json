@@ -11,8 +11,11 @@
         "phpcompatibility/phpcompatibility-wp": "^2.1",
         "phpstan/phpstan": "^2.1",
         "phpunit/phpunit": "^9.6",
+        "roots/wordpress-no-content": "^6.4 || ^7.0",
         "szepeviktor/phpstan-wordpress": "^2.0",
-        "wp-coding-standards/wpcs": "^3.1"
+        "wp-coding-standards/wpcs": "^3.1",
+        "wp-phpunit/wp-phpunit": "^6.4 || ^7.0",
+        "yoast/phpunit-polyfills": "^4.0"
     },
     "autoload-dev": {
         "psr-4": {
@@ -21,7 +24,12 @@
         }
     },
     "scripts": {
-        "test": "phpunit",
+        "test": [
+            "@test:unit",
+            "@test:wp"
+        ],
+        "test:unit": "phpunit",
+        "test:wp": "phpunit -c phpunit-wp.xml.dist",
         "fix": "phpcbf",
         "lint": [
             "phpcs",

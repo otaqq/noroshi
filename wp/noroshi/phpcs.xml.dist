@@ -33,6 +33,13 @@
     <rule ref="WordPress.WP.AlternativeFunctions">
         <exclude-pattern>/tests/*</exclude-pattern>
     </rule>
+    <!-- The WordPress test library's configuration and its environment -->
+    <rule ref="WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound">
+        <exclude-pattern>/tests/WordPress/wp-tests-config.php</exclude-pattern>
+    </rule>
+    <rule ref="WordPress.PHP.DiscouragedPHPFunctions">
+        <exclude-pattern>/tests/WordPress/bootstrap.php</exclude-pattern>
+    </rule>
     <rule ref="Squiz.Commenting">
         <exclude-pattern>/tests/*</exclude-pattern>
     </rule>

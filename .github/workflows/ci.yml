@@ -85,7 +85,18 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        php: ['7.4', '8.3', '8.5']
+        include:
+          - { php: '7.4', wp: '6.4.*' }
+          - { php: '8.3', wp: '' }
+          - { php: '8.5', wp: '' }
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: wordpress_test
+        ports: ['13306:3306']
+        options: --health-cmd="mysqladmin ping -ppassword" --health-interval=5s --health-retries=20
     defaults:
       run:
         working-directory: wp/noroshi
@@ -93,7 +104,10 @@ jobs:
       - uses: actions/checkout@v7
       - run: docker build -q --build-arg PHP_VERSION=${{ matrix.php }} -t php dev
       - run: docker run --rm -u "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/app" -w /app/wp/noroshi php composer install --no-interaction --no-progress
-      - run: docker run --rm -u "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/app" -w /app/wp/noroshi php composer test
+      # The lowest supported WordPress on the lowest supported PHP
+      - if: matrix.wp != ''
+        run: docker run --rm -u "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/app" -w /app/wp/noroshi php composer update --no-interaction --no-progress -W --with "roots/wordpress-no-content:${{ matrix.wp }}" --with "wp-phpunit/wp-phpunit:${{ matrix.wp }}" roots/wordpress-no-content wp-phpunit/wp-phpunit
+      - run: docker run --rm --network host -u "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/app" -w /app/wp/noroshi php composer test
       - if: matrix.php == '7.4'
         run: docker run --rm -u "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/app" -w /app/wp/noroshi php composer lint
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tests inside WordPress, against a MySQL database: see tests/WordPress/wp-tests-config.php -->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/WordPress/bootstrap.php"
+         colors="true"
+         failOnWarning="true"
+         failOnRisky="true"
+         convertDeprecationsToExceptions="true">
+    <testsuites>
+        <testsuite name="wordpress">
+            <directory>tests/WordPress</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

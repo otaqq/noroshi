@@ -24,10 +24,19 @@ description = "Run Composer in wp/noroshi, e.g. mise run wp-composer install"
 depends = ["wp-image"]
 run = "docker run --rm -u $(id -u):$(id -g) -v $PWD:/app -w /app/wp/noroshi noroshi-wp-php:${PHP_VERSION:-7.4} composer"
 
+[tasks.wp-db-up]
+description = "Start MySQL for the WordPress tests (127.0.0.1:13306, root / password)"
+run = "docker run -d --rm --name noroshi-wp-mysql -e MYSQL_ROOT_PASSWORD=password -e MYSQL_DATABASE=wordpress_test -p 127.0.0.1:13306:3306 mysql:8.4"
+
+[tasks.wp-db-down]
+description = "Stop the WordPress tests' MySQL"
+run = "docker stop noroshi-wp-mysql"
+
+# The tests inside WordPress use the database of wp-db-up, or the one WP_TESTS_DB_HOST, _NAME, _USER and _PASSWORD name
 [tasks.wp-test]
-description = "WordPress plugin tests (run mise run wp-composer install first)"
+description = "WordPress plugin tests: unit, then inside WordPress (run wp-composer install and wp-db-up first)"
 depends = ["wp-image"]
-run = "docker run --rm -u $(id -u):$(id -g) -v $PWD:/app -w /app/wp/noroshi noroshi-wp-php:${PHP_VERSION:-7.4} composer test"
+run = "docker run --rm --network host -e WP_TESTS_DB_HOST -e WP_TESTS_DB_NAME -e WP_TESTS_DB_USER -e WP_TESTS_DB_PASSWORD -u $(id -u):$(id -g) -v $PWD:/app -w /app/wp/noroshi noroshi-wp-php:${PHP_VERSION:-7.4} composer test"
 
 [tasks.wp-fix]
 description = "Fix what the WordPress Coding Standards can fix by themselves"

@@ -7,3 +7,5 @@ parameters:
         - noroshi.php
         - src
         - tests
+    scanDirectories:
+        - vendor/wp-phpunit/wp-phpunit/includes
