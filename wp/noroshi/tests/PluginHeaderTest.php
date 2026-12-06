@@ -35,6 +35,7 @@ final class PluginHeaderTest extends TestCase {
 		$readme = self::fields( 'readme.txt' );
 
 		$this->assertMatchesRegularExpression( '/^\d+\.\d+\.\d+$/', $plugin['Version'] );
+		$this->assertSame( $plugin['Version'], \Noroshi\Plugin::VERSION );
 		$this->assertSame( $plugin['Version'], $readme['Stable tag'] );
 		$this->assertSame( $plugin['Requires PHP'], $readme['Requires PHP'] );
 		$this->assertSame( $plugin['Requires at least'], $readme['Requires at least'] );

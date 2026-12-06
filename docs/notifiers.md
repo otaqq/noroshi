@@ -20,6 +20,7 @@ Lengths are counted in UTF-16 code units, which is never less than the vendors' 
 - One HTTP `POST` per notifier, 10 s timeout. Any 2xx is success.
 - Retries: 408, 429, 5xx and connection/TLS/timeout errors are retried after 1 s, 5 s and 25 s. `Retry-After` (seconds) is honoured up to 60 s. Other 4xx are not retried, since the payload or URL is wrong and retrying will not help.
 - Error messages keep the status and up to 300 characters of the response body, and never the URL: for most chat webhooks the URL is the secret, and for Telegram it contains the bot token.
+- The WordPress plugin makes one attempt with a 5 s timeout and retries from WP-Cron instead (see design.md, "WordPress notes"); which failures are retried, and the error messages, are the same.
 - TLS uses rustls with the Mozilla root certificates compiled in (`webpki-roots`), so no CA bundle is needed on the host or in the image.
 
 ## Generic webhook payload

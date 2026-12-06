@@ -152,7 +152,7 @@
       "name": "Japanese, emoji and trailing whitespace",
       "notification": {
         "title": "【重要】不正ログインを検知しました 🚨",
-        "body": "管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36\n\n\n   ",
+        "body": "管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36　\n\n\n 　 ",
         "from": "セキュリティ <security@example.jp>",
         "to": [
           "管理者 <admin@example.jp>"
@@ -291,7 +291,7 @@
           "text": "【重要】不正ログインを検知しました 🚨\nFrom: セキュリティ <security@example.jp>\nTo: 管理者 <admin@example.jp>\nDate: 2026-11-04T05:36:17+09:00\nRule: 不正ログイン\nMailbox: 受信箱\n\n管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36"
         },
         "webhook": {
-          "body": "管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36\n\n\n   ",
+          "body": "管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36　\n\n\n 　 ",
           "date": "2026-11-04T05:36:17+09:00",
           "from": "セキュリティ <security@example.jp>",
           "mailbox": "受信箱",
