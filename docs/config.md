@@ -111,7 +111,7 @@ Every secret-bearing field `X` also accepts `X_env`, naming an environment varia
 | `from` | string | no | Case-insensitive substring match on the From address. |
 | `to` | string | no | Case-insensitive substring match on any To/Cc address. |
 | `subject` | string | no | Case-insensitive substring match. |
-| `subject_regex` | string | no | Regex match, case-sensitive unless the pattern uses `(?i)`. Wins over `subject` if both set. |
+| `subject_regex` | string | no | Regex match, case-sensitive unless the pattern uses `(?i)`. Wins over `subject` if both set. The watcher uses Rust's `regex` and the WordPress plugin PCRE (in UTF-8 mode, with Unicode `\w`, `\d` and `\b`): keep to what both accept — classes, groups, alternation, anchors, repetition, `(?i)` — and avoid look-around and backreferences, which only PCRE has. |
 | `notify` | array of string | yes | Notifier names. Empty array = drop the message. |
 | `continue` | bool | no | Default `false`. If `true`, keep evaluating later rules after a match. |
 | `delete` | string | no | Watcher only. `"trash"`: move the message to the trash folder. `"expunge"`: delete it permanently. Omitted: leave the message alone. |

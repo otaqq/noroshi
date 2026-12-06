@@ -48,6 +48,7 @@ The WordPress plugin:
 mise run wp-composer install   # once: PHPUnit, WordPress Coding Standards, PHPCompatibility, PHPStan
 mise run wp-test               # PHPUnit
 mise run wp-lint               # coding standards and PHPStan
+mise run wp-fix                # fix what the coding standards can fix by themselves
 PHP_VERSION=8.5 mise run wp-test
 ```
 

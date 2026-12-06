@@ -29,6 +29,11 @@ description = "WordPress plugin tests (run mise run wp-composer install first)"
 depends = ["wp-image"]
 run = "docker run --rm -u $(id -u):$(id -g) -v $PWD:/app -w /app/wp/noroshi noroshi-wp-php:${PHP_VERSION:-7.4} composer test"
 
+[tasks.wp-fix]
+description = "Fix what the WordPress Coding Standards can fix by themselves"
+depends = ["wp-image"]
+run = "docker run --rm -u $(id -u):$(id -g) -v $PWD:/app -w /app/wp/noroshi noroshi-wp-php:${PHP_VERSION:-7.4} composer fix"
+
 [tasks.wp-lint]
 description = "WordPress Coding Standards and PHPStan for the plugin"
 depends = ["wp-image"]

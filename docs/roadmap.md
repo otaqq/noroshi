@@ -46,7 +46,7 @@ Design: design.md, "WordPress notes".
 
 1. ~~Shared payload fixtures (`fixtures/payloads/`): notification in, the JSON body of every notifier type out, checked by the Rust tests~~ (done).
 2. ~~Plugin skeleton: plugin header, `readme.txt`, PHP and Composer in a container started by `mise` tasks, PHPUnit, WordPress Coding Standards, PHPStan, a CI job over the supported PHP versions~~ (done).
-3. Rule matching, run against `fixtures/rules/`.
+3. ~~Rule matching, run against `fixtures/rules/`~~ (done).
 4. Slack, Discord and webhook notifiers, run against `fixtures/payloads/`, sent with `wp_remote_post`.
 5. The `wp_mail` filter: collect matched mail, convert HTML, send on `shutdown`.
 6. Retry queue with WP-Cron (1, 5, 25 minutes).

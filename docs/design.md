@@ -41,7 +41,7 @@ noroshi relays such emails to a chat app quickly, with filtering so that only al
 - **Settings:** Settings → noroshi, stored in the options table, with the fields of [config.md](config.md) that apply to a plugin (no `mailbox`, `state`, `web`, rule `mailbox` or `delete`). Secrets (notifier URLs) are not shown again once saved. Each notifier has a test button. Recent notifications (successes and failures, 50 entries) are listed with a resend button on failed ones, as on the watcher's status page. Only users with `manage_options` see the page; on multisite each site has its own settings.
 - **Notifiers:** `slack`, `discord` and `webhook` in v0.1, with the payloads and limits of [notifiers.md](notifiers.md). The others follow once they are tried against the real services.
 - **Nothing is sent until an administrator adds a rule and a notifier**, so mail content leaves the site only to services the administrator chose. No telemetry.
-- **Requirements:** PHP 7.4 or later, WordPress 6.4 or later. No bundled libraries; Composer is for development tools only.
+- **Requirements:** PHP 7.4 or later, WordPress 6.4 or later. No bundled libraries; Composer is for development tools only. Case-insensitive matching of non-ASCII text needs the `mbstring` extension (present on nearly every host); without it only ASCII letters are folded.
 - **Distribution:** GitHub Releases (a zip) first. The code follows the WordPress.org plugin guidelines (GPL, prefixed names, sanitized input, escaped output, nonces and capability checks, the external services described in `readme.txt`), so it can be submitted to the directory later.
 
 ### `@noroshi/core` portability
