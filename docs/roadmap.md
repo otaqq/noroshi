@@ -33,7 +33,7 @@
 ## Then: v0.2
 
 1. ~~`[web]` listener: `/healthz` and `noroshi healthcheck`~~ (done).
-2. Status page: per mailbox, connection state, last IDLE response, last processed UID.
+2. ~~Status page: per mailbox, connection state, last IDLE response, last processed UID~~ (done).
 3. Recent notifications on the status page (`web.history` entries in memory).
 4. Resend a failed notification.
 5. Config reload on `SIGHUP`.

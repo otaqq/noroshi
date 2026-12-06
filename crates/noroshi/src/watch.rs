@@ -20,6 +20,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
 use crate::config::{DeleteAction, Mailbox};
+use crate::status::MailboxStatus;
 
 /// At most this many bytes of a message are fetched (alerts are small; attachments are not needed).
 pub const MAX_FETCH_BYTES: u32 = 1024 * 1024;
@@ -166,18 +167,30 @@ fn server_text(msg: &str) -> String {
 }
 
 /// Watches `mailbox` forever: reconnects with backoff whenever a session ends.
-/// Stop it by dropping or aborting the future.
+/// Progress is reported to `status`. Stop it by dropping or aborting the future.
 pub async fn watch<C: Connector, H: Handler, S: StateStore>(
     mailbox: &Mailbox,
     connector: &C,
     handler: &H,
     state: &S,
+    status: &MailboxStatus,
     opts: &WatchOptions,
 ) {
     let mut backoff = opts.backoff_min;
     loop {
         let mut selected = false;
-        let err = match session(mailbox, connector, handler, state, opts, &mut selected).await {
+        status.connecting();
+        let err = match session(
+            mailbox,
+            connector,
+            handler,
+            state,
+            status,
+            opts,
+            &mut selected,
+        )
+        .await
+        {
             Ok(never) => match never {},
             Err(e) => e,
         };
@@ -185,6 +198,7 @@ pub async fn watch<C: Connector, H: Handler, S: StateStore>(
             backoff = opts.backoff_min;
         }
         tracing::warn!(mailbox = %mailbox.name, error = %err, retry_in = ?backoff, "IMAP session ended");
+        status.ended(err.to_string(), backoff);
         tokio::time::sleep(backoff).await;
         backoff = (backoff * 2).min(opts.backoff_max);
     }
@@ -279,6 +293,7 @@ async fn session<C: Connector, H: Handler, S: StateStore>(
     connector: &C,
     handler: &H,
     state: &S,
+    status: &MailboxStatus,
     opts: &WatchOptions,
     selected: &mut bool,
 ) -> Result<Infallible, WatchError> {
@@ -314,6 +329,7 @@ async fn session<C: Connector, H: Handler, S: StateStore>(
         }
     };
     tracing::info!(mailbox = %mailbox.name, folder = %mailbox.folder, idle = has_idle, last_uid = progress.last_uid, "watching");
+    status.watching(has_idle, progress.last_uid);
 
     loop {
         // Anything queued so far is covered by the fetch below.
@@ -328,10 +344,12 @@ async fn session<C: Connector, H: Handler, S: StateStore>(
             t,
         )
         .await?;
+        status.handled(progress.last_uid);
 
         if !has_idle {
             tokio::time::sleep(opts.poll_interval).await;
             command("NOOP", t, session.noop()).await?;
+            status.responded();
             continue;
         }
 
@@ -348,6 +366,7 @@ async fn session<C: Connector, H: Handler, S: StateStore>(
             wait.await.map_err(|e| WatchError::Imap("IDLE", e))?;
         }
         session = command("DONE", t, idle.done()).await?;
+        status.responded();
     }
 }
 
@@ -563,6 +582,7 @@ mod tests {
 
     use super::*;
     use crate::config::Secret;
+    use crate::status::Connection;
     use std::sync::atomic::{AtomicU32, Ordering};
     use tokio::sync::mpsc;
 
@@ -668,6 +688,7 @@ mod tests {
                 &PlainConnector,
                 &Collect(tx, action),
                 state.as_ref(),
+                &MailboxStatus::new(&m),
                 &opts(),
             )
             .await;
@@ -731,6 +752,90 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         panic!("watcher did not start");
+    }
+
+    #[tokio::test]
+    async fn status_shows_retrying_with_the_error_when_the_server_refuses() {
+        // A port nobody listens on
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let m = Mailbox {
+            host: "127.0.0.1".into(),
+            port,
+            ..mailbox()
+        };
+        let status = Arc::new(MailboxStatus::new(&m));
+        let task = tokio::spawn({
+            let (m, status) = (m.clone(), status.clone());
+            async move {
+                let state = MemoryStateStore::default();
+                watch(
+                    &m,
+                    &PlainConnector,
+                    &Collect(mpsc::unbounded_channel().0, None),
+                    &state,
+                    &status,
+                    &opts(),
+                )
+                .await
+            }
+        });
+        eventually("the status shows the failed session", || async {
+            matches!(status.view().connection, Connection::Retrying { .. })
+        })
+        .await;
+        task.abort();
+        let Connection::Retrying { error, .. } = status.view().connection else {
+            unreachable!()
+        };
+        assert!(error.starts_with("cannot connect:"), "{error}");
+        assert_eq!(status.view().idle, None);
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn status_follows_the_session_and_the_handled_uids() {
+        let m = mailbox();
+        append(&m, "old").await;
+        let status = Arc::new(MailboxStatus::new(&m));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let task = tokio::spawn({
+            let (m, status) = (m.clone(), status.clone());
+            async move {
+                let state = MemoryStateStore::default();
+                watch(
+                    &m,
+                    &PlainConnector,
+                    &Collect(tx, None),
+                    &state,
+                    &status,
+                    &opts(),
+                )
+                .await
+            }
+        });
+        eventually("the status shows the folder watched", || async {
+            status.view().connection == Connection::Watching
+        })
+        .await;
+        let v = status.view();
+        assert_eq!((v.idle, v.last_uid), (Some(true), Some(1)));
+        let watched_at = v.last_response.unwrap();
+
+        append(&m, "new").await;
+        assert_eq!(next(&mut rx).await.uid, 2);
+        eventually("the status shows the new UID", || async {
+            status.view().last_uid == Some(2)
+        })
+        .await;
+        eventually("the IDLE ended by the new mail is a response", || async {
+            status.view().last_response.unwrap() > watched_at
+        })
+        .await;
+        task.abort();
     }
 
     fn subject_of(m: &Incoming) -> String {
@@ -1051,7 +1156,18 @@ mod tests {
         let state = Arc::new(MemoryStateStore::default());
         let task = tokio::spawn({
             let (m, state) = (m.clone(), state.clone());
-            async move { watch(&m, &PlainConnector, &dispatcher, state.as_ref(), &opts()).await }
+            async move {
+                let status = MailboxStatus::new(&m);
+                watch(
+                    &m,
+                    &PlainConnector,
+                    &dispatcher,
+                    state.as_ref(),
+                    &status,
+                    &opts(),
+                )
+                .await
+            }
         });
         wait_until_watching(&state, &m.name).await;
         append(&m, "Wordfence: broken hook").await;

@@ -130,7 +130,7 @@ noroshi [-c FILE] healthcheck
 
 A status page for checking that the watcher works and for recovering from failures. Read-only apart from one action:
 
-- Per mailbox: connection state, last IDLE response, last processed UID.
+- Per mailbox, in configuration order: account and folder; state (connecting, watching since when, or the error that ended the last session and when it retries); whether it waits with IDLE or polls; the last time the server answered (the end of an IDLE, a poll, or opening the folder; IDLE is re-issued every 5 minutes, so on a working connection this is never much older); the last processed UID. Times are in UTC with how long ago. The page is plain HTML without scripts and reloads every 30 seconds.
 - Recent notifications (in memory, `web.history` entries, lost on restart): time, mailbox, subject, matched rule, result per notifier.
 - **Resend** on a failed notification: fetches the message again by UID (after checking UIDVALIDITY) and sends it to the notifiers that failed, then runs the rule's `delete` if all now succeeded.
 - `/healthz` for container health checks: status 200 and `ok` while the process serves requests. It does not depend on the mailboxes, because restarting does not fix an IMAP server that is down; the watcher reconnects by itself.
