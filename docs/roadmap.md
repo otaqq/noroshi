@@ -32,10 +32,14 @@
 
 ## Then: v0.2
 
-- Try Teams, Google Chat and Telegram against the real services.
-- Web UI: status, recent notifications, resend; `/healthz` and `noroshi healthcheck`.
-- Helm chart.
-- Config reload on `SIGHUP`.
+1. ~~`[web]` listener: `/healthz` and `noroshi healthcheck`~~ (done).
+2. Status page: per mailbox, connection state, last IDLE response, last processed UID.
+3. Recent notifications on the status page (`web.history` entries in memory).
+4. Resend a failed notification.
+5. Config reload on `SIGHUP`.
+6. Helm chart.
+7. Try Teams, Google Chat and Telegram against the real services.
+8. Release `v0.2.0`: the Compose example gets `[web]` and a health check (`noroshi healthcheck`) with the `0.2` image.
 
 ## Later
 

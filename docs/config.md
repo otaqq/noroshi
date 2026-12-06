@@ -70,7 +70,7 @@ Each file is `<mailbox name>.json`, with characters other than `A-Z a-z 0-9 - _`
 | `listen` | string | no | `"127.0.0.1:7878"` | Address of the status page. The page has **no authentication**: keep it on loopback, or put it behind something that authenticates. |
 | `history` | integer | no | `200` | Number of recent notifications kept in memory. |
 
-Without a `[web]` section the page is not served. `/healthz` is served on the same listener.
+Without a `[web]` section the page is not served. `/healthz` is served on the same listener; `noroshi healthcheck` reads `listen` from this section to reach it.
 
 ## `mailbox` (watcher only)
 

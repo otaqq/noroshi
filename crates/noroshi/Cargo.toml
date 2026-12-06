@@ -10,6 +10,7 @@ exclude = ["Dockerfile*", "deploy/", "dev/"]
 
 [dependencies]
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 futures-util = "0.3.34"
 mail-parser = { version = "1.0.4", features = ["full_encoding"] }

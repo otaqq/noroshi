@@ -112,16 +112,18 @@ Static sites (Hugo, Jekyll, Astro static output) have no server-side runtime at 
 noroshi [-c FILE] run
 noroshi [-c FILE] check [--no-connect]
 noroshi [-c FILE] send --title TEXT [--body TEXT|-] [--from ADDR] [--to ADDR]... [--notifier NAME]...
+noroshi [-c FILE] healthcheck
 ```
 
 | Command | What it does |
 |---|---|
-| `run` | Watches every `[[mailbox]]` (one task each) until `SIGTERM` / Ctrl-C. Needs at least one mailbox. |
+| `run` | Watches every `[[mailbox]]` (one task each) until `SIGTERM` / Ctrl-C. Needs at least one mailbox. With `[web]`, also serves the web UI; an address that cannot be bound stops it with status 1. |
 | `check` | Validates the file, checks that the state directory is writable, and logs in to every mailbox read-only (`EXAMINE`; nothing is fetched or flagged). Reports IDLE support and every rule whose `delete` the server cannot carry out (see [config.md](config.md)). Notifiers are not contacted, because that would post a message. `--no-connect` stops after the file. |
 | `send` | Sends one notification. Without `--notifier`, the rules decide as for mail (`--title` is matched as the subject; rules with `mailbox` never match). With `--notifier`, it goes to those notifiers directly. `--body -` reads the body from standard input. This is the integration path for environments without a library (see *Scope boundary*), and the way to try a notifier. |
+| `healthcheck` | Requests `/healthz` from a running `run` on `[web] listen` (an unspecified address such as `0.0.0.0` through loopback) and exits `0` on status 200, `1` otherwise. For container health checks, as the image has no shell or curl. Needs `[web]`. |
 
 - The configuration file is `-c` / `--config`, else `NOROSHI_CONFIG`, else `/etc/noroshi/config.toml`. Every `*_env` secret in it must be set, including mailbox passwords for `send`, so a host that only sends can use a file with just `[[notifier]]` and `[[rule]]`.
-- Exit status: `0` success; `1` a notification failed, a check failed, or the watcher stopped unexpectedly; `2` invalid configuration or command line. A message that matches no rule is not an error.
+- Exit status: `0` success; `1` a notification failed, a check failed, the health check failed, or the watcher stopped unexpectedly; `2` invalid configuration or command line. A message that matches no rule is not an error.
 - Logs go to standard error. The level is set with `NOROSHI_LOG` (`error`, `warn`, `info`, `debug`, or a `tracing` filter such as `noroshi=debug`); the default is `info` for `run` and `warn` otherwise. Lines include the mailbox, UID, rule, notifier and subject; secrets and notifier URLs are never logged.
 
 ### Web UI
@@ -131,7 +133,7 @@ A status page for checking that the watcher works and for recovering from failur
 - Per mailbox: connection state, last IDLE response, last processed UID.
 - Recent notifications (in memory, `web.history` entries, lost on restart): time, mailbox, subject, matched rule, result per notifier.
 - **Resend** on a failed notification: fetches the message again by UID (after checking UIDVALIDITY) and sends it to the notifiers that failed, then runs the rule's `delete` if all now succeeded.
-- `/healthz` for container health checks.
+- `/healthz` for container health checks: status 200 and `ok` while the process serves requests. It does not depend on the mailboxes, because restarting does not fix an IMAP server that is down; the watcher reconnects by itself.
 
 There is no authentication and no config editing. Config stays in the file (Kubernetes ConfigMaps and Secrets are read-only anyway); the page listens on `127.0.0.1` by default. Reach it with an SSH tunnel or `kubectl port-forward`, or put it behind an authenticating reverse proxy. The page shows subjects and senders, so do not expose it publicly.
 

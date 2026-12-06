@@ -9,3 +9,4 @@ pub mod rules;
 pub mod state;
 pub mod tls;
 pub mod watch;
+pub mod web;

@@ -54,16 +54,17 @@ jobs:
       - if: failure()
         run: docker logs dovecot
 
-  # The image: it starts, keeps retrying a mailbox that refuses connections, and stops cleanly on SIGTERM
+  # The image: it starts, keeps retrying a mailbox that refuses connections, answers its health check, and stops
+  # cleanly on SIGTERM
   image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: docker build -f crates/noroshi/Dockerfile --target production -t noroshi:ci .
       - run: docker run --rm noroshi:ci --version
-      - name: Runs, stops on SIGTERM
+      - name: Runs, answers the health check, stops on SIGTERM
         run: |
-          printf '[[mailbox]]\nname = "ci"\nhost = "127.0.0.1"\nport = 9\nusername = "ci"\npassword = "ci"\n' \
+          printf '[web]\n\n[[mailbox]]\nname = "ci"\nhost = "127.0.0.1"\nport = 9\nusername = "ci"\npassword = "ci"\n' \
             > "$RUNNER_TEMP/config.toml"
           chmod 644 "$RUNNER_TEMP/config.toml"
           docker run --rm -v "$RUNNER_TEMP/config.toml:/etc/noroshi/config.toml:ro" noroshi:ci check --no-connect
@@ -74,6 +75,7 @@ jobs:
           done
           docker logs noroshi
           test "$(docker inspect -f '{{.State.Running}}' noroshi)" = true
+          docker exec noroshi /usr/local/bin/noroshi healthcheck
           docker stop noroshi
           test "$(docker inspect -f '{{.State.ExitCode}}' noroshi)" = 0
           docker logs noroshi 2>&1 | grep -q "shutting down"

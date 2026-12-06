@@ -19,6 +19,7 @@ use noroshi::mail::ParsedMail;
 use noroshi::notify::{RetryPolicy, Sender};
 use noroshi::state::FileStateStore;
 use noroshi::watch::{TlsConnector, WatchOptions, probe, watch};
+use noroshi::web;
 
 const DEFAULT_CONFIG: &str = "/etc/noroshi/config.toml";
 
@@ -44,6 +45,8 @@ enum Command {
     },
     /// Send one notification: through the rules, or straight to --notifier.
     Send(SendArgs),
+    /// Exit 0 if the running watcher answers on its [web] listener.
+    Healthcheck,
 }
 
 #[derive(Args)]
@@ -98,6 +101,7 @@ fn main() -> ExitCode {
             Command::Run => run(config).await,
             Command::Check { no_connect } => check(&cli.config, config, no_connect).await,
             Command::Send(args) => send(config, args).await,
+            Command::Healthcheck => healthcheck(config).await,
         }
     })
 }
@@ -123,9 +127,13 @@ async fn run(config: Config) -> ExitCode {
         (Err(e), _) => return fail(format!("cannot set up TLS: {e}")),
         (_, Err(e)) => return fail(e.to_string()),
     };
-    if config.web.is_some() {
-        tracing::warn!("the web UI is not available yet; [web] is ignored");
-    }
+    let listener = match &config.web {
+        Some(w) => match tokio::net::TcpListener::bind(w.listen).await {
+            Ok(l) => Some(l),
+            Err(e) => return fail(format!("web: cannot listen on {}: {e}", w.listen)),
+        },
+        None => None,
+    };
     let dispatcher = Arc::new(Dispatcher::new(&config, sender));
     let opts = Arc::new(WatchOptions::default());
 
@@ -153,6 +161,17 @@ async fn run(config: Config) -> ExitCode {
         "noroshi {} started",
         env!("CARGO_PKG_VERSION")
     );
+    let web_server = async move {
+        match listener {
+            Some(l) => {
+                if let Ok(addr) = l.local_addr() {
+                    tracing::info!(%addr, "web listener started");
+                }
+                web::serve(l).await
+            }
+            None => std::future::pending().await,
+        }
+    };
 
     tokio::select! {
         () = shutdown_signal() => {
@@ -162,6 +181,10 @@ async fn run(config: Config) -> ExitCode {
         // `watch` never returns, so this is a panic.
         Some(ended) = tasks.join_next() => {
             tracing::error!(error = ?ended.err(), "a mailbox watcher stopped unexpectedly");
+            ExitCode::FAILURE
+        }
+        ended = web_server => {
+            tracing::error!(error = ?ended.err(), "the web listener stopped unexpectedly");
             ExitCode::FAILURE
         }
     }
@@ -192,9 +215,6 @@ async fn check(path: &std::path::Path, config: Config, no_connect: bool) -> Exit
         config.notifiers.len(),
         config.rules.len()
     );
-    if config.web.is_some() {
-        println!("note  [web] is ignored: the web UI is not available yet");
-    }
     if no_connect {
         return ExitCode::SUCCESS;
     }
@@ -298,6 +318,19 @@ async fn send(config: Config, args: SendArgs) -> ExitCode {
         dispatcher.send_to(&mail, &args.notifier).await
     };
     report(&deliveries)
+}
+
+/// `noroshi healthcheck`: for container health checks (the image has no
+/// shell or curl). Exit 2 without a `[web]` section.
+async fn healthcheck(config: Config) -> ExitCode {
+    let Some(w) = config.web else {
+        eprintln!("noroshi: healthcheck needs a [web] section in the configuration");
+        return ExitCode::from(2);
+    };
+    match web::healthcheck(w.listen, web::HEALTHCHECK_TIMEOUT).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail(e.to_string()),
+    }
 }
 
 /// Prints one line per delivery; failure if any failed.
