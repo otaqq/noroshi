@@ -1,0 +1,17 @@
+# See docs/config.md for every field.
+
+[[mailbox]]
+name = "alerts"
+host = "imap.gmail.com"
+username = "alerts@example.com"
+password_env = "NOROSHI_ALERTS_PASSWORD"
+
+[[notifier]]
+name = "ops-slack"
+type = "slack"
+url_env = "NOROSHI_SLACK_URL"
+
+[[rule]]
+name = "wordfence"
+subject = "Wordfence"
+notify = ["ops-slack"]

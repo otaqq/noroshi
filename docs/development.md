@@ -23,6 +23,8 @@ noroshi/
 ├── packages/core/        # @noroshi/core (TypeScript library)
 ├── packages/emdash/      # noroshi-emdash (EmDash plugin)
 ├── wp/noroshi/           # noroshi-wp (WordPress plugin)
+├── deploy/               # systemd unit, Docker Compose example, example config
+├── Dockerfile            # container image of the watcher (static musl binary on scratch)
 ├── dev/                  # files for local development (test server config)
 ├── docs/                 # shared specs and design
 ├── fixtures/             # shared test fixtures run by every implementation

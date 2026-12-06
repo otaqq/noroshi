@@ -43,6 +43,44 @@ flowchart LR
 
 All components read the same configuration model — see [docs/config.md](docs/config.md).
 
+## Running the watcher
+
+Until the first release, build the binary with `cargo build --release -p noroshi` (it lands in `target/release/noroshi`), or build the container image from the repository root (`docker build -t noroshi .`).
+
+1. Write the configuration, starting from [deploy/config.example.toml](deploy/config.example.toml); every field is in [docs/config.md](docs/config.md). Keep secrets out of it: use `*_env` fields.
+2. Put the secrets in an environment file, one `NAME=value` per line. Do not add a comment after a value: systemd reads it as part of the value.
+3. Check: `noroshi check` logs in to every mailbox read-only and reports problems; `noroshi send --notifier NAME --title test` posts one test message.
+
+### systemd
+
+```bash
+sudo install -m 755 target/release/noroshi /usr/local/bin/noroshi
+sudo install -d /etc/noroshi
+sudo install -m 644 config.toml /etc/noroshi/config.toml
+sudo install -m 600 noroshi.env /etc/noroshi/noroshi.env
+sudo install -m 644 deploy/systemd/noroshi.service /etc/systemd/system/noroshi.service
+sudo systemctl daemon-reload
+sudo systemd-run --quiet --pipe --wait --collect -p DynamicUser=yes -p StateDirectory=noroshi \
+  -p EnvironmentFile=/etc/noroshi/noroshi.env -E NOROSHI_CONFIG=/etc/noroshi/config.toml /usr/local/bin/noroshi check
+sudo systemctl enable --now noroshi
+journalctl -u noroshi -f
+```
+
+The service runs as a throwaway user (`DynamicUser=yes`) with its state in `/var/lib/noroshi`, so the configuration must be world-readable and the secrets live only in the environment file, which systemd reads as root. An invalid configuration (exit status 2) is not restarted.
+
+### Docker Compose
+
+```bash
+cd deploy/compose
+cp ../config.example.toml config.toml   # then edit
+cp .env.example .env                    # then fill in
+docker compose up -d --build
+docker compose exec noroshi /noroshi check
+docker compose logs -f
+```
+
+The image holds only the static binary (no shell) and runs as UID 65532; the state is kept in the `state` volume. A container health check comes with the web UI in v0.2.
+
 ## Documentation
 
 - [docs/design.md](docs/design.md) — goals, non-goals, architecture, and the decisions behind them

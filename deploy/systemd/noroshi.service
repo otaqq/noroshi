@@ -1,0 +1,39 @@
+[Unit]
+Description=noroshi: forward alert emails to chat
+Documentation=https://github.com/otaqq/noroshi
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/noroshi run
+Environment=NOROSHI_CONFIG=/etc/noroshi/config.toml
+EnvironmentFile=/etc/noroshi/noroshi.env
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=2
+
+DynamicUser=yes
+StateDirectory=noroshi
+UMask=0077
+CapabilityBoundingSet=
+ProtectHome=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

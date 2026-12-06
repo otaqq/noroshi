@@ -1,3 +1,5 @@
 /target/
 node_modules/
 /tmp/
+/deploy/compose/.env
+/deploy/compose/config.toml

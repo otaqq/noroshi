@@ -12,6 +12,7 @@
 - Mail decoding to UTF-8 with shared fixtures (`fixtures/mail/`), including ISO-2022-JP and Shift_JIS.
 - Rule `delete` action: `trash` via SPECIAL-USE and `UID MOVE`, `expunge` via `UID EXPUNGE`. IMAP tests run against Dovecot.
 - Command line: `noroshi run`, `check` and `send`.
+- systemd unit, Dockerfile and Docker Compose example.
 
 ## Next: `noroshi` watcher v0.1
 
@@ -24,7 +25,7 @@
 7. ~~Rule `delete` action~~ (done).
 8. ~~`noroshi run`, `check` and `send`~~ (done).
 9. ~~Try it for real~~ (done: a Gmail mailbox with an app password — login, IDLE delivery, rule filtering, `delete = "trash"` — and Slack and Discord).
-10. systemd unit and Docker Compose example.
+10. ~~systemd unit and Docker Compose example~~ (done; the unit's syscall, memory and socket restrictions were tried with a real Gmail mailbox under a user systemd; `DynamicUser` and the capability settings need a root install, not yet tried).
 11. Measure resident memory and binary size; record the numbers in the README.
 12. Release automation with `dist`; container image.
 

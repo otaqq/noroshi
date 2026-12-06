@@ -1,0 +1,12 @@
+services:
+  noroshi:
+    build: ../..
+    image: noroshi
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./config.toml:/etc/noroshi/config.toml:ro
+      - state:/var/lib/noroshi
+
+volumes:
+  state:
