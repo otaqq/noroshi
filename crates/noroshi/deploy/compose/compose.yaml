@@ -1,6 +1,8 @@
 services:
   noroshi:
-    build: ../..
+    build:
+      context: ../../../..
+      dockerfile: crates/noroshi/Dockerfile
     image: noroshi
     restart: unless-stopped
     env_file: .env

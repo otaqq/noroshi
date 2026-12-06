@@ -139,8 +139,8 @@ There is no authentication and no config editing. Config stays in the file (Kube
 
 | Target | Shape |
 |---|---|
-| systemd | [deploy/systemd/noroshi.service](../deploy/systemd/noroshi.service): `DynamicUser=yes` and `StateDirectory=noroshi` (state in `/var/lib/noroshi`); secrets via `EnvironmentFile=`; sandboxed (no capabilities, `SystemCallFilter=@system-service`, `MemoryDenyWriteExecute=yes`, IPv4/IPv6/Unix sockets only). Exit status 2 (invalid configuration) is not restarted. |
-| Docker / Compose | [Dockerfile](../Dockerfile): a static musl binary in a `scratch` image, running as UID 65532. [deploy/compose/](../deploy/compose/): config mounted read-only, a named volume for the state dir, secrets from `.env`. Health check (v0.2): `noroshi healthcheck` (the image has no shell or curl). |
+| systemd | [crates/noroshi/deploy/systemd/noroshi.service](../crates/noroshi/deploy/systemd/noroshi.service): `DynamicUser=yes` and `StateDirectory=noroshi` (state in `/var/lib/noroshi`); secrets via `EnvironmentFile=`; sandboxed (no capabilities, `SystemCallFilter=@system-service`, `MemoryDenyWriteExecute=yes`, IPv4/IPv6/Unix sockets only). Exit status 2 (invalid configuration) is not restarted. |
+| Docker / Compose | [crates/noroshi/Dockerfile](../crates/noroshi/Dockerfile): a static musl binary in a `scratch` image, running as UID 65532. [crates/noroshi/deploy/compose/](../crates/noroshi/deploy/compose/): config mounted read-only, a named volume for the state dir, secrets from `.env`. Health check (v0.2): `noroshi healthcheck` (the image has no shell or curl). |
 | Kubernetes (Helm) | Deployment with `replicas: 1` and `strategy: Recreate` — two running watchers would send every alert twice, and a rolling update briefly runs two. A PVC for the state dir, config from a ConfigMap, secrets from a Secret as environment variables, a checksum annotation so config changes restart the pod. Probes use `exec: noroshi healthcheck`, so the web UI can stay on loopback. |
 
 Config reload (`SIGHUP`, later) re-reads the file without dropping IMAP connections that did not change.

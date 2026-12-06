@@ -45,9 +45,9 @@ All components read the same configuration model — see [docs/config.md](docs/c
 
 ## Running the watcher
 
-Until the first release, build the binary with `cargo build --release -p noroshi` (it lands in `target/release/noroshi`), or build the container image from the repository root (`docker build -t noroshi .`).
+Until the first release, build the binary with `cargo build --release -p noroshi` (it lands in `target/release/noroshi`), or build the container image from the repository root (`docker build -f crates/noroshi/Dockerfile -t noroshi .`).
 
-1. Write the configuration, starting from [deploy/config.example.toml](deploy/config.example.toml); every field is in [docs/config.md](docs/config.md). Keep secrets out of it: use `*_env` fields.
+1. Write the configuration, starting from [crates/noroshi/deploy/config.example.toml](crates/noroshi/deploy/config.example.toml); every field is in [docs/config.md](docs/config.md). Keep secrets out of it: use `*_env` fields.
 2. Put the secrets in an environment file, one `NAME=value` per line. Do not add a comment after a value: systemd reads it as part of the value.
 3. Check: `noroshi check` logs in to every mailbox read-only and reports problems; `noroshi send --notifier NAME --title test` posts one test message.
 
@@ -58,7 +58,7 @@ sudo install -m 755 target/release/noroshi /usr/local/bin/noroshi
 sudo install -d /etc/noroshi
 sudo install -m 644 config.toml /etc/noroshi/config.toml
 sudo install -m 600 noroshi.env /etc/noroshi/noroshi.env
-sudo install -m 644 deploy/systemd/noroshi.service /etc/systemd/system/noroshi.service
+sudo install -m 644 crates/noroshi/deploy/systemd/noroshi.service /etc/systemd/system/noroshi.service
 sudo systemctl daemon-reload
 sudo systemd-run --quiet --pipe --wait --collect -p DynamicUser=yes -p StateDirectory=noroshi \
   -p EnvironmentFile=/etc/noroshi/noroshi.env -E NOROSHI_CONFIG=/etc/noroshi/config.toml /usr/local/bin/noroshi check
@@ -71,7 +71,7 @@ The service runs as a throwaway user (`DynamicUser=yes`) with its state in `/var
 ### Docker Compose
 
 ```bash
-cd deploy/compose
+cd crates/noroshi/deploy/compose
 cp ../config.example.toml config.toml   # then edit
 cp .env.example .env                    # then fill in
 docker compose up -d --build

@@ -20,12 +20,12 @@ mise install
 noroshi/
 ├── Cargo.toml            # Rust workspace
 ├── crates/noroshi/       # IMAP watcher (binary and library crate)
+│   ├── Dockerfile        #   container image (static musl binary on scratch); build context is the repository root
+│   ├── deploy/           #   systemd unit, Docker Compose example, example config
+│   └── dev/              #   files for local development (IMAP test server config)
 ├── packages/core/        # @noroshi/core (TypeScript library)
 ├── packages/emdash/      # noroshi-emdash (EmDash plugin)
 ├── wp/noroshi/           # noroshi-wp (WordPress plugin)
-├── deploy/               # systemd unit, Docker Compose example, example config
-├── Dockerfile            # container image of the watcher (static musl binary on scratch)
-├── dev/                  # files for local development (test server config)
 ├── docs/                 # shared specs and design
 ├── fixtures/             # shared test fixtures run by every implementation
 │   ├── rules/            #   rule matching cases (JSON)
@@ -41,7 +41,7 @@ cargo test                 # unit tests, including the shared fixtures
 
 ### IMAP tests
 
-The watcher tests talk to a real IMAP server: Dovecot in Docker (`dovecot/dovecot`), with [dev/dovecot/noroshi-test.conf](../dev/dovecot/noroshi-test.conf) added to allow plain-text login and to mark a `Trash` folder with SPECIAL-USE `\Trash`. Any user name logs in with the password `pw`, and each test uses a fresh account. Dovecot has everything the watcher uses: IDLE, MOVE, UIDPLUS and SPECIAL-USE. The tests are `#[ignore]`d in a plain `cargo test`.
+The watcher tests talk to a real IMAP server: Dovecot in Docker (`dovecot/dovecot`), with [crates/noroshi/dev/dovecot/noroshi-test.conf](../crates/noroshi/dev/dovecot/noroshi-test.conf) added to allow plain-text login and to mark a `Trash` folder with SPECIAL-USE `\Trash`. Any user name logs in with the password `pw`, and each test uses a fresh account. Dovecot has everything the watcher uses: IDLE, MOVE, UIDPLUS and SPECIAL-USE. The tests are `#[ignore]`d in a plain `cargo test`.
 
 ```bash
 mise run imap-up           # IMAP on 127.0.0.1:3143 (plain text)
@@ -69,5 +69,6 @@ Each component is versioned and released independently, with a prefixed tag:
 ## Conventions
 
 - Everything in the repository is written in English.
+- Each component keeps its own build, deployment and development files in its directory (`crates/noroshi/`, `packages/*/`, `wp/noroshi/`). The root holds only what is shared — `docs/`, `fixtures/`, license files, `mise.toml` — and the language workspace manifests (`Cargo.toml`, later `package.json`), where cargo, `dist` and npm expect them.
 - Licenses: Apache-2.0 by default (root `LICENSE`). `wp/noroshi/` is GPL-2.0-or-later with its own `LICENSE`, since it is combined with WordPress (GPL) and published to the WordPress.org directory. `packages/core/` and `packages/emdash/` are MIT with their own `LICENSE`, matching EmDash, so core can be bundled into the plugin without extra notices. Declare the license in each manifest too (`Cargo.toml`, `package.json`, the plugin header's `License:`, and `license` in `emdash-plugin.jsonc`, which the EmDash registry requires as an SPDX expression).
 - A change to configuration fields starts in [config.md](config.md), then lands in every implementation.
