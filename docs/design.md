@@ -33,6 +33,17 @@ noroshi relays such emails to a chat app quickly, with filtering so that only al
 | `@noroshi/core` (TS) | — | Notifier and rule implementation for JavaScript runtimes. Frameworks without a mail hook (Astro, plain Node) call `notify()` directly. |
 | `noroshi-emdash` (TS) | EmDash `email:afterSend` | Thin adapter from EmDash's email hooks to `@noroshi/core`. |
 
+### WordPress notes (`noroshi-wp`)
+
+- **Catching mail:** the `wp_mail` filter, which sees the arguments (`to`, `subject`, `message`, `headers`) before sending and returns them unchanged, so sending is never affected. Plugins that replace `wp_mail()` for SMTP or an API usually still apply this filter. From is the `From:` header, else the `wp_mail_from` filter's result for WordPress's default; To is `to` plus `Cc:` headers. An HTML message (`Content-Type: text/html` in the headers or from `wp_mail_content_type`) is converted to text. `date` is the time `wp_mail` was called, in the site's timezone.
+- **Sending:** not inside the request. Matched mail is collected and sent on `shutdown`, after `fastcgi_finish_request()` where PHP-FPM provides it, so the visitor does not wait. One attempt per notifier with a 5 s timeout, through the WordPress HTTP API (`wp_remote_post`, so the site's proxy settings apply).
+- **Retries:** a failed notification goes to a queue in an option (at most 50 entries; the oldest is dropped) and WP-Cron sends it again after 1, 5 and 25 minutes. WP-Cron runs on page visits, so on a quiet site a retry can come later; a real cron calling `wp-cron.php` fixes that.
+- **Settings:** Settings → noroshi, stored in the options table, with the fields of [config.md](config.md) that apply to a plugin (no `mailbox`, `state`, `web`, rule `mailbox` or `delete`). Secrets (notifier URLs) are not shown again once saved. Each notifier has a test button. Recent notifications (successes and failures, 50 entries) are listed with a resend button on failed ones, as on the watcher's status page. Only users with `manage_options` see the page; on multisite each site has its own settings.
+- **Notifiers:** `slack`, `discord` and `webhook` in v0.1, with the payloads and limits of [notifiers.md](notifiers.md). The others follow once they are tried against the real services.
+- **Nothing is sent until an administrator adds a rule and a notifier**, so mail content leaves the site only to services the administrator chose. No telemetry.
+- **Requirements:** PHP 7.4 or later, WordPress 6.4 or later. No bundled libraries; Composer is for development tools only.
+- **Distribution:** GitHub Releases (a zip) first. The code follows the WordPress.org plugin guidelines (GPL, prefixed names, sanitized input, escaped output, nonces and capability checks, the external services described in `readme.txt`), so it can be submitted to the directory later.
+
 ### `@noroshi/core` portability
 
 `@noroshi/core` must run unchanged on every server-side JavaScript runtime: Node.js, Bun, Deno, Cloudflare Workers (and workerd), and edge/serverless functions (Vercel, Netlify). That covers Express, Next.js (server side), Astro SSR, Nuxt, SvelteKit, Remix, Hono and EmDash. Constraints:
@@ -57,7 +68,7 @@ noroshi relays such emails to a chat app quickly, with filtering so that only al
 
 The tempting failure mode is "a noroshi library for every language and framework". That multiplies notifier implementations and their bugs. The rule:
 
-1. Notifier logic exists in exactly three implementations: Rust (watcher), PHP (WordPress), TypeScript (core). They are kept in lockstep by the shared spec in [config.md](config.md) and [notifiers.md](notifiers.md), and by shared test fixtures (planned).
+1. Notifier logic exists in exactly three implementations: Rust (watcher), PHP (WordPress), TypeScript (core). They are kept in lockstep by the shared spec in [config.md](config.md) and [notifiers.md](notifiers.md), and by shared test fixtures in `fixtures/`: rule matching (`rules/`), mail decoding (`mail/`, watcher only) and notifier payloads (`payloads/`, added with `noroshi-wp`).
 2. Every other environment integrates through one of:
    - email (the IMAP watcher), or
    - the `noroshi send` CLI subcommand, which any language can shell out to.

@@ -64,7 +64,7 @@ Each component is versioned and released independently. The Rust watcher, the ma
 | `noroshi` | `v0.1.0` | GitHub Releases, ghcr.io |
 | `@noroshi/core` | `core-v0.1.0` | npm |
 | `noroshi-emdash` | `emdash-v0.1.0` | npm |
-| `noroshi-wp` | `wp-v0.1.0` | GitHub Releases; WordPress.org plugin SVN (deploying only `wp/noroshi/`) |
+| `noroshi-wp` | `wp-v0.1.0` | GitHub Releases; later also the WordPress.org plugin SVN (deploying only `wp/noroshi/`) |
 
 ### Releasing `noroshi`
 

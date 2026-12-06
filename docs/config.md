@@ -98,7 +98,7 @@ The watcher never sets `\Seen`: messages are fetched with `BODY.PEEK[]`. The onl
 | `chat_id` | string | `telegram` | |
 | `headers` | table | no | `webhook` only: extra HTTP headers. |
 
-Per-type details: [notifiers.md](notifiers.md).
+Per-type details: [notifiers.md](notifiers.md). `noroshi-wp` has `slack`, `discord` and `webhook` so far.
 
 Every secret-bearing field `X` also accepts `X_env`, naming an environment variable to read it from; give exactly one of the two. An environment variable that is unset or empty is an error. Plugins store secrets in their own settings storage instead.
 

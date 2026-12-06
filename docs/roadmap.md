@@ -40,9 +40,25 @@
 6. ~~Helm chart~~ (done; published from `v0.2.0`).
 7. ~~Release `v0.2.0`: the Compose example gets `[web]` and a health check (`noroshi healthcheck`) with the `0.2` image~~ (done).
 
+## Next: `noroshi-wp` v0.1
+
+Design: design.md, "WordPress notes".
+
+1. Shared payload fixtures (`fixtures/payloads/`): notification in, Slack, Discord and webhook JSON out, checked by the Rust tests.
+2. Plugin skeleton: plugin header, `readme.txt`, PHP and Composer in `mise.toml`, PHPUnit, WordPress Coding Standards, PHPStan, a CI job over the supported PHP versions.
+3. Rule matching, run against `fixtures/rules/`.
+4. Slack, Discord and webhook notifiers, run against `fixtures/payloads/`, sent with `wp_remote_post`.
+5. The `wp_mail` filter: collect matched mail, convert HTML, send on `shutdown`.
+6. Retry queue with WP-Cron (1, 5, 25 minutes).
+7. Settings page: notifiers and rules, test button.
+8. Recent notifications and resend.
+9. End-to-end test in CI: WordPress in Docker, `wp_mail` to a webhook receiver.
+10. Try it for real: a local WordPress to Slack and Discord.
+11. Release `wp-v0.1.0`: a zip on GitHub Releases.
+
 ## Later
 
-- `noroshi-wp`: `wp_mail` hook, settings page, same fields as config.md.
+- Submit `noroshi-wp` to the WordPress.org plugin directory.
 - `@noroshi/core` and `noroshi-emdash`.
 - Try Teams, Google Chat and Telegram against the real services (implemented, but so far only Slack and Discord are tried).
 - OAuth2 (XOAUTH2) for Gmail / Microsoft 365 (Microsoft 365 is unsupported until then).
