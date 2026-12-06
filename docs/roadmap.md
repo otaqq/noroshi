@@ -44,7 +44,7 @@
 
 Design: design.md, "WordPress notes".
 
-1. Shared payload fixtures (`fixtures/payloads/`): notification in, Slack, Discord and webhook JSON out, checked by the Rust tests.
+1. ~~Shared payload fixtures (`fixtures/payloads/`): notification in, the JSON body of every notifier type out, checked by the Rust tests~~ (done).
 2. Plugin skeleton: plugin header, `readme.txt`, PHP and Composer in `mise.toml`, PHPUnit, WordPress Coding Standards, PHPStan, a CI job over the supported PHP versions.
 3. Rule matching, run against `fixtures/rules/`.
 4. Slack, Discord and webhook notifiers, run against `fixtures/payloads/`, sent with `wp_remote_post`.

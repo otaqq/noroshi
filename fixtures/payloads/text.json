@@ -1,0 +1,308 @@
+{
+  "description": "Text that needs care: characters Slack treats as markup, mentions Discord must not ping, Japanese and emoji, trailing whitespace.",
+  "telegram_chat_id": "-1001234567890",
+  "cases": [
+    {
+      "name": "markup and mentions are sent as plain text",
+      "notification": {
+        "title": "<!channel> Disk usage > 90% & rising",
+        "body": "@everyone <@123456789012345678> check *now*\n<https://example.com|link>",
+        "from": "cron@example.com",
+        "to": [
+          "ops@example.com"
+        ],
+        "date": "2026-11-04T00:00:00Z",
+        "rule": "disk",
+        "mailbox": null
+      },
+      "expect": {
+        "discord": {
+          "allowed_mentions": {
+            "parse": []
+          },
+          "embeds": [
+            {
+              "description": "@everyone <@123456789012345678> check *now*\n<https://example.com|link>",
+              "fields": [
+                {
+                  "inline": false,
+                  "name": "From",
+                  "value": "cron@example.com"
+                },
+                {
+                  "inline": false,
+                  "name": "To",
+                  "value": "ops@example.com"
+                },
+                {
+                  "inline": false,
+                  "name": "Rule",
+                  "value": "disk"
+                }
+              ],
+              "timestamp": "2026-11-04T00:00:00Z",
+              "title": "<!channel> Disk usage > 90% & rising"
+            }
+          ]
+        },
+        "google-chat": {
+          "text": "<!channel> Disk usage > 90% & rising\nFrom: cron@example.com\nTo: ops@example.com\nDate: 2026-11-04T00:00:00Z\nRule: disk\n\n@everyone <@123456789012345678> check *now*\n<https://example.com|link>"
+        },
+        "slack": {
+          "blocks": [
+            {
+              "text": {
+                "emoji": false,
+                "text": "<!channel> Disk usage > 90% & rising",
+                "type": "plain_text"
+              },
+              "type": "header"
+            },
+            {
+              "text": {
+                "emoji": false,
+                "text": "@everyone <@123456789012345678> check *now*\n<https://example.com|link>",
+                "type": "plain_text"
+              },
+              "type": "section"
+            },
+            {
+              "elements": [
+                {
+                  "emoji": false,
+                  "text": "From: cron@example.com  |  To: ops@example.com  |  Date: 2026-11-04T00:00:00Z  |  Rule: disk",
+                  "type": "plain_text"
+                }
+              ],
+              "type": "context"
+            }
+          ],
+          "text": "&lt;!channel&gt; Disk usage &gt; 90% &amp; rising"
+        },
+        "teams": {
+          "attachments": [
+            {
+              "content": {
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "body": [
+                  {
+                    "size": "Medium",
+                    "text": "<!channel> Disk usage > 90% & rising",
+                    "type": "TextBlock",
+                    "weight": "Bolder",
+                    "wrap": true
+                  },
+                  {
+                    "facts": [
+                      {
+                        "title": "From",
+                        "value": "cron@example.com"
+                      },
+                      {
+                        "title": "To",
+                        "value": "ops@example.com"
+                      },
+                      {
+                        "title": "Date",
+                        "value": "2026-11-04T00:00:00Z"
+                      },
+                      {
+                        "title": "Rule",
+                        "value": "disk"
+                      }
+                    ],
+                    "type": "FactSet"
+                  },
+                  {
+                    "text": "@everyone <@123456789012345678> check *now*\n<https://example.com|link>",
+                    "type": "TextBlock",
+                    "wrap": true
+                  }
+                ],
+                "type": "AdaptiveCard",
+                "version": "1.4"
+              },
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "contentUrl": null
+            }
+          ],
+          "type": "message"
+        },
+        "telegram": {
+          "chat_id": "-1001234567890",
+          "link_preview_options": {
+            "is_disabled": true
+          },
+          "text": "<!channel> Disk usage > 90% & rising\nFrom: cron@example.com\nTo: ops@example.com\nDate: 2026-11-04T00:00:00Z\nRule: disk\n\n@everyone <@123456789012345678> check *now*\n<https://example.com|link>"
+        },
+        "webhook": {
+          "body": "@everyone <@123456789012345678> check *now*\n<https://example.com|link>",
+          "date": "2026-11-04T00:00:00Z",
+          "from": "cron@example.com",
+          "rule": "disk",
+          "source": "noroshi",
+          "title": "<!channel> Disk usage > 90% & rising",
+          "to": [
+            "ops@example.com"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Japanese, emoji and trailing whitespace",
+      "notification": {
+        "title": "【重要】不正ログインを検知しました 🚨",
+        "body": "管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36\n\n\n   ",
+        "from": "セキュリティ <security@example.jp>",
+        "to": [
+          "管理者 <admin@example.jp>"
+        ],
+        "date": "2026-11-04T05:36:17+09:00",
+        "rule": "不正ログイン",
+        "mailbox": "受信箱"
+      },
+      "expect": {
+        "discord": {
+          "allowed_mentions": {
+            "parse": []
+          },
+          "embeds": [
+            {
+              "description": "管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36",
+              "fields": [
+                {
+                  "inline": false,
+                  "name": "From",
+                  "value": "セキュリティ <security@example.jp>"
+                },
+                {
+                  "inline": false,
+                  "name": "To",
+                  "value": "管理者 <admin@example.jp>"
+                },
+                {
+                  "inline": false,
+                  "name": "Rule",
+                  "value": "不正ログイン"
+                },
+                {
+                  "inline": false,
+                  "name": "Mailbox",
+                  "value": "受信箱"
+                }
+              ],
+              "timestamp": "2026-11-04T05:36:17+09:00",
+              "title": "【重要】不正ログインを検知しました 🚨"
+            }
+          ]
+        },
+        "google-chat": {
+          "text": "【重要】不正ログインを検知しました 🚨\nFrom: セキュリティ <security@example.jp>\nTo: 管理者 <admin@example.jp>\nDate: 2026-11-04T05:36:17+09:00\nRule: 不正ログイン\nMailbox: 受信箱\n\n管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36"
+        },
+        "slack": {
+          "blocks": [
+            {
+              "text": {
+                "emoji": false,
+                "text": "【重要】不正ログインを検知しました 🚨",
+                "type": "plain_text"
+              },
+              "type": "header"
+            },
+            {
+              "text": {
+                "emoji": false,
+                "text": "管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36",
+                "type": "plain_text"
+              },
+              "type": "section"
+            },
+            {
+              "elements": [
+                {
+                  "emoji": false,
+                  "text": "From: セキュリティ <security@example.jp>  |  To: 管理者 <admin@example.jp>  |  Date: 2026-11-04T05:36:17+09:00  |  Rule: 不正ログイン  |  Mailbox: 受信箱",
+                  "type": "plain_text"
+                }
+              ],
+              "type": "context"
+            }
+          ],
+          "text": "【重要】不正ログインを検知しました 🚨"
+        },
+        "teams": {
+          "attachments": [
+            {
+              "content": {
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "body": [
+                  {
+                    "size": "Medium",
+                    "text": "【重要】不正ログインを検知しました 🚨",
+                    "type": "TextBlock",
+                    "weight": "Bolder",
+                    "wrap": true
+                  },
+                  {
+                    "facts": [
+                      {
+                        "title": "From",
+                        "value": "セキュリティ <security@example.jp>"
+                      },
+                      {
+                        "title": "To",
+                        "value": "管理者 <admin@example.jp>"
+                      },
+                      {
+                        "title": "Date",
+                        "value": "2026-11-04T05:36:17+09:00"
+                      },
+                      {
+                        "title": "Rule",
+                        "value": "不正ログイン"
+                      },
+                      {
+                        "title": "Mailbox",
+                        "value": "受信箱"
+                      }
+                    ],
+                    "type": "FactSet"
+                  },
+                  {
+                    "text": "管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36",
+                    "type": "TextBlock",
+                    "wrap": true
+                  }
+                ],
+                "type": "AdaptiveCard",
+                "version": "1.4"
+              },
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "contentUrl": null
+            }
+          ],
+          "type": "message"
+        },
+        "telegram": {
+          "chat_id": "-1001234567890",
+          "link_preview_options": {
+            "is_disabled": true
+          },
+          "text": "【重要】不正ログインを検知しました 🚨\nFrom: セキュリティ <security@example.jp>\nTo: 管理者 <admin@example.jp>\nDate: 2026-11-04T05:36:17+09:00\nRule: 不正ログイン\nMailbox: 受信箱\n\n管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36"
+        },
+        "webhook": {
+          "body": "管理画面に不明な IP からログインがありました。\n\n日時: 2026-11-04 05:36\n\n\n   ",
+          "date": "2026-11-04T05:36:17+09:00",
+          "from": "セキュリティ <security@example.jp>",
+          "mailbox": "受信箱",
+          "rule": "不正ログイン",
+          "source": "noroshi",
+          "title": "【重要】不正ログインを検知しました 🚨",
+          "to": [
+            "管理者 <admin@example.jp>"
+          ]
+        }
+      }
+    }
+  ]
+}

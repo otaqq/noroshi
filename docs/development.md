@@ -39,6 +39,8 @@ noroshi/
 cargo test                 # unit tests, including the shared fixtures
 ```
 
+The shared fixtures in `fixtures/` are language-neutral JSON, run by every implementation: `rules/` (which rules match and what they notify), `mail/` (decoding, watcher only) and `payloads/` (the request body each notifier type sends for a notification). In `payloads/`, a long string may be written as `{"repeat": "…", "times": n}`, and the `expect` bodies are generated from the Rust implementation: after changing a payload or adding a case, run `NOROSHI_BLESS=1 cargo test -p noroshi shared_payload_fixtures` and review the diff.
+
 ### IMAP tests
 
 The watcher tests talk to a real IMAP server: Dovecot in Docker (`dovecot/dovecot`), with [crates/noroshi/dev/dovecot/noroshi-test.conf](../crates/noroshi/dev/dovecot/noroshi-test.conf) added to allow plain-text login and to mark a `Trash` folder with SPECIAL-USE `\Trash`. Any user name logs in with the password `pw`, and each test uses a fresh account. Dovecot has everything the watcher uses: IDLE, MOVE, UIDPLUS and SPECIAL-USE. The tests are `#[ignore]`d in a plain `cargo test`.

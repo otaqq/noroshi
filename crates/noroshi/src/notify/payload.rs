@@ -445,4 +445,126 @@ mod tests {
         let b = webhook(&n);
         assert!(b.get("mailbox").is_none() && b.get("date").is_none());
     }
+
+    /// A file of `fixtures/payloads/`: notifications and the body each
+    /// notifier type sends for them.
+    #[derive(serde::Deserialize, serde::Serialize)]
+    struct PayloadFixture {
+        description: String,
+        telegram_chat_id: String,
+        cases: Vec<PayloadCase>,
+    }
+
+    #[derive(serde::Deserialize, serde::Serialize)]
+    struct PayloadCase {
+        name: String,
+        notification: FixtureNotification,
+        /// Request body by notifier `type`.
+        expect: BTreeMap<String, Value>,
+    }
+
+    /// A [`Notification`] as a fixture gives it; the texts are fixture strings.
+    #[derive(serde::Deserialize, serde::Serialize)]
+    struct FixtureNotification {
+        title: Value,
+        body: Value,
+        from: Value,
+        to: Vec<Value>,
+        date: Option<String>,
+        rule: String,
+        mailbox: Option<String>,
+    }
+
+    /// A fixture string: as written, or `{"repeat": s, "times": n}`.
+    fn fixture_text(v: &Value) -> String {
+        match v {
+            Value::String(s) => s.clone(),
+            Value::Object(o) => o["repeat"]
+                .as_str()
+                .unwrap()
+                .repeat(o["times"].as_u64().unwrap() as usize),
+            other => panic!("not a fixture string: {other}"),
+        }
+    }
+
+    fn fixture_notification(f: &FixtureNotification) -> Notification {
+        Notification {
+            title: fixture_text(&f.title),
+            body: fixture_text(&f.body),
+            from: fixture_text(&f.from),
+            to: f.to.iter().map(fixture_text).collect(),
+            date: f.date.clone(),
+            rule: f.rule.clone(),
+            mailbox: f.mailbox.clone(),
+        }
+    }
+
+    fn fixture_bodies(n: &Notification, telegram_chat_id: &str) -> BTreeMap<String, Value> {
+        let u = || url("https://example.invalid/hook");
+        let targets = [
+            ("slack", Target::Slack { url: u() }),
+            ("discord", Target::Discord { url: u() }),
+            ("teams", Target::Teams { url: u() }),
+            ("google-chat", Target::GoogleChat { url: u() }),
+            (
+                "telegram",
+                Target::Telegram {
+                    token: Secret::new("t"),
+                    chat_id: telegram_chat_id.into(),
+                },
+            ),
+            (
+                "webhook",
+                Target::Webhook {
+                    url: u(),
+                    headers: BTreeMap::new(),
+                },
+            ),
+        ];
+        targets
+            .into_iter()
+            .map(|(kind, t)| (kind.to_string(), build(&t, n).body))
+            .collect()
+    }
+
+    /// Runs every case of the shared payload fixtures, which the other
+    /// implementations run too. `NOROSHI_BLESS=1` rewrites their `expect`
+    /// from this implementation instead; review the diff before committing.
+    #[test]
+    fn shared_payload_fixtures() {
+        let dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/payloads");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .expect("fixtures/payloads exists")
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "json"))
+            .collect();
+        files.sort();
+        assert!(!files.is_empty(), "no payload fixtures found");
+        let bless = std::env::var_os("NOROSHI_BLESS").is_some();
+
+        let mut ran = 0;
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let mut fixture: PayloadFixture =
+                serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            for case in &mut fixture.cases {
+                let got = fixture_bodies(
+                    &fixture_notification(&case.notification),
+                    &fixture.telegram_chat_id,
+                );
+                if bless {
+                    case.expect = got;
+                } else {
+                    assert_eq!(got, case.expect, "{}: {}", file.display(), case.name);
+                }
+                ran += 1;
+            }
+            if bless {
+                let out = serde_json::to_string_pretty(&fixture).unwrap() + "\n";
+                std::fs::write(&file, out).unwrap();
+            }
+        }
+        assert!(ran > 0);
+    }
 }

@@ -1,0 +1,408 @@
+{
+  "description": "The usual shapes: a watcher notification with every field, a plugin notification without mailbox and date, and an empty mail.",
+  "telegram_chat_id": "-1001234567890",
+  "cases": [
+    {
+      "name": "watcher, every field",
+      "notification": {
+        "title": "[Wordfence Alert] example.com Admin login",
+        "body": "A user with username \"admin\" logged in.\n\nUser IP: 192.0.2.10\n",
+        "from": "wordpress@example.com",
+        "to": [
+          "alerts@example.com",
+          "ops@example.com"
+        ],
+        "date": "2026-11-04T05:36:17+09:00",
+        "rule": "wordfence",
+        "mailbox": "alerts"
+      },
+      "expect": {
+        "discord": {
+          "allowed_mentions": {
+            "parse": []
+          },
+          "embeds": [
+            {
+              "description": "A user with username \"admin\" logged in.\n\nUser IP: 192.0.2.10",
+              "fields": [
+                {
+                  "inline": false,
+                  "name": "From",
+                  "value": "wordpress@example.com"
+                },
+                {
+                  "inline": false,
+                  "name": "To",
+                  "value": "alerts@example.com, ops@example.com"
+                },
+                {
+                  "inline": false,
+                  "name": "Rule",
+                  "value": "wordfence"
+                },
+                {
+                  "inline": false,
+                  "name": "Mailbox",
+                  "value": "alerts"
+                }
+              ],
+              "timestamp": "2026-11-04T05:36:17+09:00",
+              "title": "[Wordfence Alert] example.com Admin login"
+            }
+          ]
+        },
+        "google-chat": {
+          "text": "[Wordfence Alert] example.com Admin login\nFrom: wordpress@example.com\nTo: alerts@example.com, ops@example.com\nDate: 2026-11-04T05:36:17+09:00\nRule: wordfence\nMailbox: alerts\n\nA user with username \"admin\" logged in.\n\nUser IP: 192.0.2.10"
+        },
+        "slack": {
+          "blocks": [
+            {
+              "text": {
+                "emoji": false,
+                "text": "[Wordfence Alert] example.com Admin login",
+                "type": "plain_text"
+              },
+              "type": "header"
+            },
+            {
+              "text": {
+                "emoji": false,
+                "text": "A user with username \"admin\" logged in.\n\nUser IP: 192.0.2.10",
+                "type": "plain_text"
+              },
+              "type": "section"
+            },
+            {
+              "elements": [
+                {
+                  "emoji": false,
+                  "text": "From: wordpress@example.com  |  To: alerts@example.com, ops@example.com  |  Date: 2026-11-04T05:36:17+09:00  |  Rule: wordfence  |  Mailbox: alerts",
+                  "type": "plain_text"
+                }
+              ],
+              "type": "context"
+            }
+          ],
+          "text": "[Wordfence Alert] example.com Admin login"
+        },
+        "teams": {
+          "attachments": [
+            {
+              "content": {
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "body": [
+                  {
+                    "size": "Medium",
+                    "text": "[Wordfence Alert] example.com Admin login",
+                    "type": "TextBlock",
+                    "weight": "Bolder",
+                    "wrap": true
+                  },
+                  {
+                    "facts": [
+                      {
+                        "title": "From",
+                        "value": "wordpress@example.com"
+                      },
+                      {
+                        "title": "To",
+                        "value": "alerts@example.com, ops@example.com"
+                      },
+                      {
+                        "title": "Date",
+                        "value": "2026-11-04T05:36:17+09:00"
+                      },
+                      {
+                        "title": "Rule",
+                        "value": "wordfence"
+                      },
+                      {
+                        "title": "Mailbox",
+                        "value": "alerts"
+                      }
+                    ],
+                    "type": "FactSet"
+                  },
+                  {
+                    "text": "A user with username \"admin\" logged in.\n\nUser IP: 192.0.2.10",
+                    "type": "TextBlock",
+                    "wrap": true
+                  }
+                ],
+                "type": "AdaptiveCard",
+                "version": "1.4"
+              },
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "contentUrl": null
+            }
+          ],
+          "type": "message"
+        },
+        "telegram": {
+          "chat_id": "-1001234567890",
+          "link_preview_options": {
+            "is_disabled": true
+          },
+          "text": "[Wordfence Alert] example.com Admin login\nFrom: wordpress@example.com\nTo: alerts@example.com, ops@example.com\nDate: 2026-11-04T05:36:17+09:00\nRule: wordfence\nMailbox: alerts\n\nA user with username \"admin\" logged in.\n\nUser IP: 192.0.2.10"
+        },
+        "webhook": {
+          "body": "A user with username \"admin\" logged in.\n\nUser IP: 192.0.2.10\n",
+          "date": "2026-11-04T05:36:17+09:00",
+          "from": "wordpress@example.com",
+          "mailbox": "alerts",
+          "rule": "wordfence",
+          "source": "noroshi",
+          "title": "[Wordfence Alert] example.com Admin login",
+          "to": [
+            "alerts@example.com",
+            "ops@example.com"
+          ]
+        }
+      }
+    },
+    {
+      "name": "plugin, no mailbox and no date",
+      "notification": {
+        "title": "[example.com] Backup failed",
+        "body": "The nightly backup did not finish.",
+        "from": "wordpress@example.com",
+        "to": [
+          "admin@example.com"
+        ],
+        "date": null,
+        "rule": "backup",
+        "mailbox": null
+      },
+      "expect": {
+        "discord": {
+          "allowed_mentions": {
+            "parse": []
+          },
+          "embeds": [
+            {
+              "description": "The nightly backup did not finish.",
+              "fields": [
+                {
+                  "inline": false,
+                  "name": "From",
+                  "value": "wordpress@example.com"
+                },
+                {
+                  "inline": false,
+                  "name": "To",
+                  "value": "admin@example.com"
+                },
+                {
+                  "inline": false,
+                  "name": "Rule",
+                  "value": "backup"
+                }
+              ],
+              "title": "[example.com] Backup failed"
+            }
+          ]
+        },
+        "google-chat": {
+          "text": "[example.com] Backup failed\nFrom: wordpress@example.com\nTo: admin@example.com\nRule: backup\n\nThe nightly backup did not finish."
+        },
+        "slack": {
+          "blocks": [
+            {
+              "text": {
+                "emoji": false,
+                "text": "[example.com] Backup failed",
+                "type": "plain_text"
+              },
+              "type": "header"
+            },
+            {
+              "text": {
+                "emoji": false,
+                "text": "The nightly backup did not finish.",
+                "type": "plain_text"
+              },
+              "type": "section"
+            },
+            {
+              "elements": [
+                {
+                  "emoji": false,
+                  "text": "From: wordpress@example.com  |  To: admin@example.com  |  Rule: backup",
+                  "type": "plain_text"
+                }
+              ],
+              "type": "context"
+            }
+          ],
+          "text": "[example.com] Backup failed"
+        },
+        "teams": {
+          "attachments": [
+            {
+              "content": {
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "body": [
+                  {
+                    "size": "Medium",
+                    "text": "[example.com] Backup failed",
+                    "type": "TextBlock",
+                    "weight": "Bolder",
+                    "wrap": true
+                  },
+                  {
+                    "facts": [
+                      {
+                        "title": "From",
+                        "value": "wordpress@example.com"
+                      },
+                      {
+                        "title": "To",
+                        "value": "admin@example.com"
+                      },
+                      {
+                        "title": "Rule",
+                        "value": "backup"
+                      }
+                    ],
+                    "type": "FactSet"
+                  },
+                  {
+                    "text": "The nightly backup did not finish.",
+                    "type": "TextBlock",
+                    "wrap": true
+                  }
+                ],
+                "type": "AdaptiveCard",
+                "version": "1.4"
+              },
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "contentUrl": null
+            }
+          ],
+          "type": "message"
+        },
+        "telegram": {
+          "chat_id": "-1001234567890",
+          "link_preview_options": {
+            "is_disabled": true
+          },
+          "text": "[example.com] Backup failed\nFrom: wordpress@example.com\nTo: admin@example.com\nRule: backup\n\nThe nightly backup did not finish."
+        },
+        "webhook": {
+          "body": "The nightly backup did not finish.",
+          "from": "wordpress@example.com",
+          "rule": "backup",
+          "source": "noroshi",
+          "title": "[example.com] Backup failed",
+          "to": [
+            "admin@example.com"
+          ]
+        }
+      }
+    },
+    {
+      "name": "empty subject, body, from and to",
+      "notification": {
+        "title": "",
+        "body": "  \n",
+        "from": "",
+        "to": [],
+        "date": null,
+        "rule": "catch-all",
+        "mailbox": null
+      },
+      "expect": {
+        "discord": {
+          "allowed_mentions": {
+            "parse": []
+          },
+          "embeds": [
+            {
+              "fields": [
+                {
+                  "inline": false,
+                  "name": "Rule",
+                  "value": "catch-all"
+                }
+              ],
+              "title": "(no subject)"
+            }
+          ]
+        },
+        "google-chat": {
+          "text": "(no subject)\nRule: catch-all"
+        },
+        "slack": {
+          "blocks": [
+            {
+              "text": {
+                "emoji": false,
+                "text": "(no subject)",
+                "type": "plain_text"
+              },
+              "type": "header"
+            },
+            {
+              "elements": [
+                {
+                  "emoji": false,
+                  "text": "Rule: catch-all",
+                  "type": "plain_text"
+                }
+              ],
+              "type": "context"
+            }
+          ],
+          "text": "(no subject)"
+        },
+        "teams": {
+          "attachments": [
+            {
+              "content": {
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "body": [
+                  {
+                    "size": "Medium",
+                    "text": "(no subject)",
+                    "type": "TextBlock",
+                    "weight": "Bolder",
+                    "wrap": true
+                  },
+                  {
+                    "facts": [
+                      {
+                        "title": "Rule",
+                        "value": "catch-all"
+                      }
+                    ],
+                    "type": "FactSet"
+                  }
+                ],
+                "type": "AdaptiveCard",
+                "version": "1.4"
+              },
+              "contentType": "application/vnd.microsoft.card.adaptive",
+              "contentUrl": null
+            }
+          ],
+          "type": "message"
+        },
+        "telegram": {
+          "chat_id": "-1001234567890",
+          "link_preview_options": {
+            "is_disabled": true
+          },
+          "text": "(no subject)\nRule: catch-all"
+        },
+        "webhook": {
+          "body": "  \n",
+          "from": "",
+          "rule": "catch-all",
+          "source": "noroshi",
+          "title": "",
+          "to": []
+        }
+      }
+    }
+  ]
+}

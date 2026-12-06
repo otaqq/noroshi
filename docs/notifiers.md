@@ -13,7 +13,7 @@ How each notifier type is addressed and what is sent. Limits were checked agains
 | `telegram` | Bot API `sendMessage` | `token`, `chat_id` | Same text as Google Chat, no `parse_mode` (plain text, nothing to escape), link previews off. | 4096 |
 | `webhook` | `POST` JSON to any URL | `url`, optional `headers` | The generic payload below, untruncated. For services not listed here and for custom receivers. | none |
 
-Lengths are counted in UTF-16 code units, which is never less than the vendors' character counts; a cut text ends with `…`. An empty subject is sent as `(no subject)`.
+Lengths are counted in UTF-16 code units, which is never less than the vendors' character counts; a cut text ends with `…`. An empty subject is sent as `(no subject)`. The exact bodies for sample notifications, including cut ones, are in `fixtures/payloads/`.
 
 ## Delivery
 
