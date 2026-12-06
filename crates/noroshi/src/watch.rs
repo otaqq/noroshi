@@ -162,12 +162,29 @@ fn imap_error_text(e: &async_imap::error::Error) -> String {
     }
 }
 
-/// async-imap reports NO/BAD as `code: …, info: Some("text")`; keeps `text`.
+/// async-imap reports NO/BAD as `code: …, info: Some("text")` (login) or
+/// `outcome: Outcome { code: …, information: Some("text") }` (other
+/// commands); keeps `text`, unescaped.
 fn server_text(msg: &str) -> String {
-    msg.split_once("info: Some(\"")
-        .and_then(|(_, rest)| rest.strip_suffix("\")"))
-        .map(|text| text.replace("\\\"", "\""))
-        .unwrap_or_else(|| msg.to_string())
+    for prefix in ["information: Some(\"", "info: Some(\""] {
+        let Some((_, rest)) = msg.split_once(prefix) else {
+            continue;
+        };
+        let mut text = String::new();
+        let mut chars = rest.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => return text,
+                '\\' => match chars.next() {
+                    Some('n' | 'r' | 't') => text.push(' '),
+                    Some(escaped) => text.push(escaped),
+                    None => break,
+                },
+                c => text.push(c),
+            }
+        }
+    }
+    msg.to_string()
 }
 
 /// Watches `mailbox` forever: reconnects with backoff whenever a session ends.
@@ -918,7 +935,29 @@ mod tests {
             ),
             r#"[AUTHENTICATIONFAILED] Invalid "x" (Failure)"#
         );
+        assert_eq!(
+            server_text(
+                r#"outcome: Outcome { code: None, information: Some("[NONEXISTENT] Unknown Mailbox: \"x\" (Failure)") }"#
+            ),
+            r#"[NONEXISTENT] Unknown Mailbox: "x" (Failure)"#
+        );
         assert_eq!(server_text("something else"), "something else");
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn probe_reports_what_the_server_said_about_a_missing_folder() {
+        let m = Mailbox {
+            folder: "Nope".into(),
+            ..mailbox()
+        };
+        let err = probe(&m, &PlainConnector, Duration::from_secs(10))
+            .await
+            .unwrap_err();
+        let text = err.to_string();
+        assert!(text.starts_with("EXAMINE: the server said NO: "), "{text}");
+        assert!(!text.contains("Outcome"), "{text}");
+        assert!(text.contains("Nope"), "{text}");
     }
 
     #[test]
