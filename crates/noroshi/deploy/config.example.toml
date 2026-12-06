@@ -1,5 +1,9 @@
 # See docs/config.md for every field.
 
+# Status page and resend button. No authentication: keep it on loopback.
+[web]
+listen = "127.0.0.1:7878"
+
 [[mailbox]]
 name = "alerts"
 host = "imap.gmail.com"

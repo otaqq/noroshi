@@ -3,8 +3,8 @@ name: noroshi
 description: Forward alert emails from an IMAP mailbox to Slack, Discord, Teams and other chat apps
 type: application
 # Both follow the version in crates/noroshi/Cargo.toml
-version: 0.1.0
-appVersion: "0.1.0"
+version: 0.2.0
+appVersion: "0.2.0"
 home: https://github.com/otaqq/noroshi
 sources:
   - https://github.com/otaqq/noroshi

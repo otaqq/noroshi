@@ -15,7 +15,7 @@
 - systemd unit, Dockerfile and Docker Compose example.
 - Release profile tuned for size; footprint measured (README).
 
-## Next: `noroshi` watcher v0.1
+## `noroshi` watcher v0.1 (released)
 
 1. ~~Config loading and validation~~ (done).
 2. ~~Rule matching~~ (done).
@@ -30,15 +30,15 @@
 11. ~~Measure resident memory and binary size~~ (done; numbers in the README, release profile tuned for size).
 12. ~~Release automation and container image~~ (done; first release `v0.1.0`).
 
-## Then: v0.2
+## `noroshi` watcher v0.2 (released)
 
 1. ~~`[web]` listener: `/healthz` and `noroshi healthcheck`~~ (done).
 2. ~~Status page: per mailbox, connection state, last IDLE response, last processed UID~~ (done).
 3. ~~Recent notifications on the status page (`web.history` entries in memory)~~ (done).
 4. ~~Resend a failed notification~~ (done).
 5. ~~Config reload on `SIGHUP`~~ (done).
-6. ~~Helm chart~~ (done; published with the next release).
-7. Release `v0.2.0`: the Compose example gets `[web]` and a health check (`noroshi healthcheck`) with the `0.2` image.
+6. ~~Helm chart~~ (done; published from `v0.2.0`).
+7. ~~Release `v0.2.0`: the Compose example gets `[web]` and a health check (`noroshi healthcheck`) with the `0.2` image~~ (done).
 
 ## Later
 

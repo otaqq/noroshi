@@ -1,11 +1,17 @@
 services:
   noroshi:
-    image: ghcr.io/otaqq/noroshi:0.1
+    image: ghcr.io/otaqq/noroshi:0.2
     restart: unless-stopped
     env_file: .env
+    ports:
+      - 127.0.0.1:7878:7878
     volumes:
       - ./config:/etc/noroshi:ro
       - state:/var/lib/noroshi
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/noroshi", "healthcheck"]
+      interval: 30s
+      timeout: 10s
 
 volumes:
   state:

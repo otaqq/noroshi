@@ -12,7 +12,7 @@ noroshi is one repository with one configuration model and several front ends, e
 
 | Component | Path | Language | Catches mail by | Status |
 |---|---|---|---|---|
-| `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | v0.1 |
+| `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | v0.2 |
 | `noroshi-wp` | [wp/noroshi](wp/noroshi) | PHP | Hooking WordPress `wp_mail` | planned |
 | `@noroshi/core` | [packages/core](packages/core) | TypeScript | — (library: call `notify()` yourself, e.g. from Astro) | planned |
 | `noroshi-emdash` | [packages/emdash](packages/emdash) | TypeScript | Hooking EmDash `email:afterSend` | planned |
@@ -48,13 +48,13 @@ All components read the same configuration model — see [docs/config.md](docs/c
 Get a static Linux binary (x86_64 or aarch64) from [GitHub Releases](https://github.com/otaqq/noroshi/releases); each archive also holds the systemd unit and the example configuration. Check it against `SHA256SUMS`:
 
 ```bash
-v=v0.1.0 t=x86_64-unknown-linux-musl   # or aarch64-unknown-linux-musl
+v=v0.2.0 t=x86_64-unknown-linux-musl   # or aarch64-unknown-linux-musl
 curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/noroshi-$v-$t.tar.gz
 curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS && tar -xzf noroshi-$v-$t.tar.gz && cd noroshi-$v-$t
 ```
 
-The container image is `ghcr.io/otaqq/noroshi` (linux/amd64 and linux/arm64). To build from source instead: `cargo build --release -p noroshi` (the binary lands in `target/release/noroshi`), or `docker build -f crates/noroshi/Dockerfile -t ghcr.io/otaqq/noroshi:0.1 .` from the repository root.
+The container image is `ghcr.io/otaqq/noroshi` (linux/amd64 and linux/arm64). To build from source instead: `cargo build --release -p noroshi` (the binary lands in `target/release/noroshi`), or `docker build -f crates/noroshi/Dockerfile -t ghcr.io/otaqq/noroshi:0.2 .` from the repository root.
 
 1. Write the configuration, starting from [crates/noroshi/deploy/config.example.toml](crates/noroshi/deploy/config.example.toml); every field is in [docs/config.md](docs/config.md). Keep secrets out of it: use `*_env` fields.
 2. Put the secrets in an environment file, one `NAME=value` per line. Do not add a comment after a value: systemd reads it as part of the value.
@@ -77,25 +77,25 @@ journalctl -u noroshi -f
 
 The service runs as a throwaway user (`DynamicUser=yes`) with its state in `/var/lib/noroshi`, so the configuration must be world-readable and the secrets live only in the environment file, which systemd reads as root. An invalid configuration (exit status 2) is not restarted.
 
-After editing `config.toml`, `sudo systemctl reload noroshi` applies it without dropping the connections of unchanged mailboxes; an invalid file is logged and the running configuration kept. A changed secret in the environment file needs `sudo systemctl restart noroshi`.
+With the example's `[web]` section, the status page is at http://127.0.0.1:7878/ (see [docs/design.md](docs/design.md)). After editing `config.toml`, `sudo systemctl reload noroshi` applies it without dropping the connections of unchanged mailboxes; an invalid file is logged and the running configuration kept. A changed secret in the environment file needs `sudo systemctl restart noroshi`.
 
 ### Docker Compose
 
 ```bash
 cd crates/noroshi/deploy/compose
 mkdir config
-cp ../config.example.toml config/config.toml   # then edit
+sed 's/127.0.0.1:7878/0.0.0.0:7878/' ../config.example.toml > config/config.toml   # then edit
 cp .env.example .env                          # then fill in
 docker compose up -d
 docker compose exec noroshi /usr/local/bin/noroshi check
 docker compose logs -f
 ```
 
-The image holds only the static binary (no shell) and runs as UID 65532; the state is kept in the `state` volume. A container health check comes with the web UI in v0.2. After editing `config/config.toml`, `docker compose kill -s HUP noroshi` reloads it (a changed `.env` needs `docker compose up -d`). The directory is mounted rather than the file because editors replace the file on save, and a single-file mount keeps showing the old one.
+The image holds only the static binary (no shell) and runs as UID 65532; the state is kept in the `state` volume. In the container the status page listens on `0.0.0.0:7878`, and Compose publishes it on the host's loopback only: http://127.0.0.1:7878/. The health check runs `noroshi healthcheck`, so keep the `[web]` section. After editing `config/config.toml`, `docker compose kill -s HUP noroshi` reloads it (a changed `.env` needs `docker compose up -d`). The directory is mounted rather than the file because editors replace the file on save, and a single-file mount keeps showing the old one.
 
 ### Kubernetes (Helm)
 
-The chart is published with the watcher from v0.2 on (until then, install it from `crates/noroshi/deploy/helm` in a clone). Write the configuration without `[state]` and `[web]`, which the chart sets, and put the secrets in a Secret:
+The chart is published with the watcher. Write the configuration without `[state]` and `[web]` (remove the example's `[web]` section), which the chart sets, and put the secrets in a Secret:
 
 ```bash
 kubectl create secret generic noroshi-secrets \
@@ -109,15 +109,15 @@ It runs one Pod (`Recreate`), keeps the state on a small PVC, restarts the Pod w
 
 ### Footprint
 
-The release profile in `Cargo.toml` favours size (`opt-level = "s"`, LTO, one codegen unit, stripped). Measured with Rust 1.99 on x86_64 Linux with 8 CPUs, watching a Gmail inbox over IMAP IDLE, 20 seconds after start (`VmRSS` in `/proc/<pid>/status`):
+The release profile in `Cargo.toml` favours size (`opt-level = "s"`, LTO, one codegen unit, stripped). Measured with Rust 1.99 on x86_64 Linux with 8 CPUs, watching a Gmail inbox over IMAP IDLE with the status page on, 20 seconds after start (`VmRSS` in `/proc/<pid>/status`):
 
 | | static musl (container image) | glibc |
 |---|---|---|
-| Binary | 5.4 MB | 5.3 MB |
-| Resident memory, 1 mailbox | 6.6 MB | 8.4 MB |
-| Resident memory, 5 mailboxes | 6.9 MB | 8.8 MB |
+| Binary | 5.7 MB | 5.6 MB |
+| Resident memory, 1 mailbox | 7.3 MB | 9.2 MB |
+| Resident memory, 5 mailboxes | 7.7 MB | 9.7 MB |
 
-The container image is 5.4 MB. The async runtime starts one worker thread per CPU, and handling a message briefly holds up to 1 MiB of it.
+The container image is 5.7 MB. The async runtime starts one worker thread per CPU, and handling a message briefly holds up to 1 MiB of it.
 
 ## Documentation
 
