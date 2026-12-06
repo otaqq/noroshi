@@ -2,6 +2,8 @@
 
 How each notifier type is addressed and what is sent. Limits were checked against the vendors' docs in December 2026.
 
+`slack` and `discord` are tried against the real services, and `webhook` against a local receiver. `teams`, `google-chat` and `telegram` are built from the vendors' docs and covered by payload unit tests only, not yet sent to the real services; see [roadmap.md](roadmap.md).
+
 | `type` | Mechanism | Needs | What is sent | Limits applied |
 |---|---|---|---|---|
 | `slack` | Incoming Webhook, `POST` JSON | `url` | Block Kit: `header` (subject), `section` (body), `context` (from, to, date, rule, mailbox), all `plain_text`. Top-level `text` is the subject, escaped (`&`, `<`, `>`), as the notification fallback. | header 150, section 3000, context 2000. Slack rejects the whole message (`invalid_blocks`) instead of truncating, so noroshi cuts first. |

@@ -2,7 +2,7 @@
 
 **Forward alert emails to the chat apps you actually look at.**
 
-Security plugins, cron jobs, and hosting panels love to send alerts by email — and email is exactly where alerts go to be ignored. noroshi picks those messages up and relays them to Slack, Discord, Microsoft Teams, Google Chat, Telegram, or any webhook, within seconds. (*Noroshi* is Japanese for a signal fire: the beacon lit on a hilltop to warn the next one down the line.)
+Security plugins, cron jobs, and hosting panels love to send alerts by email — and email is exactly where alerts go to be ignored. noroshi picks those messages up and relays them to Slack, Discord, or any webhook, within seconds. Microsoft Teams, Google Chat and Telegram are implemented too, but not yet tried against the real services. (*Noroshi* is Japanese for a signal fire: the beacon lit on a hilltop to warn the next one down the line.)
 
 > **Status:** early. The IMAP watcher (`noroshi`) works and is released from v0.1; the WordPress plugin and the TypeScript packages are planned. See [docs/roadmap.md](docs/roadmap.md).
 
