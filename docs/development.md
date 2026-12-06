@@ -53,7 +53,7 @@ mise run wp-fix                # fix what the coding standards can fix by themse
 PHP_VERSION=8.5 mise run wp-test
 ```
 
-Unit tests (`tests/`) run without WordPress. Tests inside WordPress (`tests/WordPress/`, `phpunit-wp.xml.dist`) start WordPress with the plugin through `wp-phpunit`, and drop and recreate the tables of their database on every run. To use another MySQL, set `WP_TESTS_DB_HOST`, `WP_TESTS_DB_NAME`, `WP_TESTS_DB_USER` and `WP_TESTS_DB_PASSWORD`. CI runs them on PHP 7.4 with WordPress 6.4 (the lowest supported pair) and on PHP 8.3 and 8.5 with the latest WordPress.
+Unit tests (`tests/`) run without WordPress. Tests inside WordPress (`tests/WordPress/`, `phpunit-wp.xml.dist`) start WordPress with the plugin through `wp-phpunit`, and drop and recreate the tables of their database on every run. To use another MySQL, set `WP_TESTS_DB_HOST`, `WP_TESTS_DB_NAME`, `WP_TESTS_DB_USER` and `WP_TESTS_DB_PASSWORD`. CI runs them with the latest WordPress on PHP 7.4, 8.3 and 8.5; older WordPress versions are not tested.
 
 ### IMAP tests
 

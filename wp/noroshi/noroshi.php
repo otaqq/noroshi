@@ -17,3 +17,5 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/src/autoload.php';
+
+Noroshi\Plugin::boot();
