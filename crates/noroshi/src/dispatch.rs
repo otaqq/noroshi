@@ -4,6 +4,8 @@
 //! Used by the watcher (as its [`Handler`]) and by `noroshi send`.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::SystemTime;
 
 use futures_util::future::join_all;
 
@@ -11,6 +13,7 @@ use crate::config::{Config, DeleteAction, Notifier, Rule};
 use crate::mail::ParsedMail;
 use crate::notify::{SendError, Sender};
 use crate::rules::{Decision, evaluate};
+use crate::status::{History, Notification, NotifierResult};
 use crate::watch::{Handler, Incoming};
 
 /// Routes mail to notifiers according to the rules. Cheap to share behind an `Arc`.
@@ -19,6 +22,7 @@ pub struct Dispatcher {
     rules: Vec<Rule>,
     notifiers: HashMap<String, Notifier>,
     sender: Sender,
+    history: Option<Arc<History>>,
 }
 
 /// The result of delivering one notification.
@@ -61,7 +65,15 @@ impl Dispatcher {
                 .map(|n| (n.name.clone(), n.clone()))
                 .collect(),
             sender,
+            history: None,
         }
+    }
+
+    /// Records every mail handled as a [`Handler`] that was sent to at least
+    /// one notifier in `history`.
+    pub fn with_history(mut self, history: Arc<History>) -> Dispatcher {
+        self.history = Some(history);
+        self
     }
 
     /// The configured notifier called `name`.
@@ -161,6 +173,27 @@ impl Handler for Dispatcher {
         }
         if outcome.decision.delete.is_some() && !outcome.all_delivered() {
             tracing::warn!(mailbox, uid, "not deleting: a notification failed");
+        }
+        if let Some(history) = &self.history
+            && !outcome.deliveries.is_empty()
+        {
+            history.push(Notification {
+                at: SystemTime::now(),
+                mailbox: message.mailbox.clone(),
+                uid_validity: message.uid_validity,
+                uid,
+                from: mail.from.clone(),
+                subject: mail.subject.clone(),
+                results: outcome
+                    .deliveries
+                    .iter()
+                    .map(|d| NotifierResult {
+                        notifier: d.notifier.clone(),
+                        rule: d.rule.clone(),
+                        error: d.result.as_ref().err().map(ToString::to_string),
+                    })
+                    .collect(),
+            });
         }
         outcome.delete()
     }
@@ -309,6 +342,68 @@ mod tests {
 
         assert_eq!(d.handle(message).await, None);
         assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn handled_mail_that_was_sent_is_recorded_in_the_history() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/a"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+        ok(&server, "/b").await;
+        let history = Arc::new(History::new(10));
+        let d = dispatcher(&server, TWO_RULES).with_history(history.clone());
+
+        d.handle(incoming("Wordfence alert")).await;
+        let mut unmatched = incoming("hello");
+        unmatched.raw = b"From: friend@example.com\r\nSubject: hello\r\n\r\nhi\r\n".to_vec();
+        d.handle(unmatched).await;
+
+        let recent = history.recent();
+        assert_eq!(recent.len(), 1, "unmatched mail is not recorded");
+        let n = &recent[0];
+        assert_eq!(
+            (n.mailbox.as_str(), n.uid_validity, n.uid),
+            ("alerts", 1, 7)
+        );
+        assert_eq!(n.from, "wordpress@example.com");
+        assert_eq!(n.subject, "Wordfence alert");
+        assert_eq!(
+            n.results,
+            [
+                NotifierResult {
+                    notifier: "a".into(),
+                    rule: "wordfence".into(),
+                    error: Some("HTTP 500".into()),
+                },
+                NotifierResult {
+                    notifier: "b".into(),
+                    rule: "all-wordpress".into(),
+                    error: None,
+                },
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_rule_without_notifiers_is_not_recorded() {
+        let server = MockServer::start().await;
+        let history = Arc::new(History::new(10));
+        let d = dispatcher(
+            &server,
+            r#"
+            [[rule]]
+            name = "newsletter"
+            subject = "news"
+            notify = []
+            "#,
+        )
+        .with_history(history.clone());
+
+        d.handle(incoming("Weekly news")).await;
+        assert!(history.recent().is_empty());
     }
 
     #[tokio::test]

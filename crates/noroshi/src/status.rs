@@ -1,27 +1,37 @@
 //! What the watcher is doing, for the web UI: one entry per mailbox, written
-//! by the watch loop and read by the status page.
+//! by the watch loop, and the recent notifications, written by the
+//! dispatcher. Read by the status page.
 
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use crate::config::Mailbox;
 
-/// The state of every configured mailbox, in configuration order.
+/// The state of every configured mailbox, in configuration order, and the
+/// recent notifications.
 #[derive(Debug)]
 pub struct Status {
     started: SystemTime,
     mailboxes: Vec<Arc<MailboxStatus>>,
+    history: Arc<History>,
 }
 
 impl Status {
-    pub fn new(mailboxes: &[Mailbox]) -> Status {
+    /// Keeps up to `history` recent notifications (none with 0).
+    pub fn new(mailboxes: &[Mailbox], history: usize) -> Status {
         Status {
             started: SystemTime::now(),
             mailboxes: mailboxes
                 .iter()
                 .map(|m| Arc::new(MailboxStatus::new(m)))
                 .collect(),
+            history: Arc::new(History::new(history)),
         }
+    }
+
+    pub fn history(&self) -> &Arc<History> {
+        &self.history
     }
 
     /// When the watcher started.
@@ -145,6 +155,74 @@ impl MailboxStatus {
     }
 }
 
+/// One mail that was sent to notifiers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notification {
+    pub at: SystemTime,
+    pub mailbox: String,
+    pub uid_validity: u32,
+    pub uid: u32,
+    pub from: String,
+    pub subject: String,
+    /// One per notifier, in the order they were chosen.
+    pub results: Vec<NotifierResult>,
+}
+
+impl Notification {
+    /// True when every notifier succeeded.
+    pub fn delivered(&self) -> bool {
+        self.results.iter().all(|r| r.error.is_none())
+    }
+}
+
+/// The result of one notifier for a [`Notification`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotifierResult {
+    pub notifier: String,
+    /// The rule that chose this notifier.
+    pub rule: String,
+    /// `None` when sent.
+    pub error: Option<String>,
+}
+
+/// The most recent notifications, in memory: lost on restart.
+#[derive(Debug)]
+pub struct History {
+    capacity: usize,
+    entries: Mutex<VecDeque<Notification>>,
+}
+
+impl History {
+    pub fn new(capacity: usize) -> History {
+        History {
+            capacity,
+            entries: Mutex::new(VecDeque::with_capacity(capacity)),
+        }
+    }
+
+    /// How many notifications are kept at most.
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// Adds `n`, dropping the oldest entry when full.
+    pub fn push(&self, n: Notification) {
+        if self.capacity == 0 {
+            return;
+        }
+        let mut entries = self.entries.lock().unwrap();
+        if entries.len() == self.capacity {
+            entries.pop_back();
+        }
+        entries.push_front(n);
+    }
+
+    /// The kept notifications, newest first.
+    pub fn recent(&self) -> Vec<Notification> {
+        self.entries.lock().unwrap().iter().cloned().collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,7 +241,7 @@ mod tests {
 
     #[test]
     fn status_lists_mailboxes_in_configuration_order() {
-        let status = Status::new(&[mailbox("b", 993), mailbox("a", 993)]);
+        let status = Status::new(&[mailbox("b", 993), mailbox("a", 993)], 10);
         let names: Vec<&str> = status.mailboxes().iter().map(|m| m.name.as_str()).collect();
         assert_eq!(names, ["b", "a"]);
     }
@@ -218,5 +296,49 @@ mod tests {
 
         m.connecting();
         assert_eq!(m.view().connection, Connection::Connecting);
+    }
+
+    fn notification(uid: u32, errors: &[Option<&str>]) -> Notification {
+        Notification {
+            at: SystemTime::now(),
+            mailbox: "m".into(),
+            uid_validity: 1,
+            uid,
+            from: "wordpress@example.com".into(),
+            subject: format!("alert {uid}"),
+            results: errors
+                .iter()
+                .enumerate()
+                .map(|(i, e)| NotifierResult {
+                    notifier: format!("n{i}"),
+                    rule: "r".into(),
+                    error: e.map(String::from),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn history_keeps_the_newest_entries_first_up_to_its_capacity() {
+        let h = History::new(2);
+        for uid in 1..=3 {
+            h.push(notification(uid, &[None]));
+        }
+        let uids: Vec<u32> = h.recent().iter().map(|n| n.uid).collect();
+        assert_eq!(uids, [3, 2]);
+        assert_eq!(h.capacity(), 2);
+    }
+
+    #[test]
+    fn history_with_no_capacity_keeps_nothing() {
+        let h = History::new(0);
+        h.push(notification(1, &[None]));
+        assert!(h.recent().is_empty());
+    }
+
+    #[test]
+    fn a_notification_is_delivered_only_when_every_notifier_succeeded() {
+        assert!(notification(1, &[None, None]).delivered());
+        assert!(!notification(1, &[None, Some("HTTP 500")]).delivered());
     }
 }

@@ -135,9 +135,11 @@ async fn run(config: Config) -> ExitCode {
         },
         None => None,
     };
-    let dispatcher = Arc::new(Dispatcher::new(&config, sender));
+    let history = config.web.as_ref().map_or(0, |w| w.history);
+    let status = Arc::new(Status::new(&config.mailboxes, history));
+    let dispatcher =
+        Arc::new(Dispatcher::new(&config, sender).with_history(status.history().clone()));
     let opts = Arc::new(WatchOptions::default());
-    let status = Arc::new(Status::new(&config.mailboxes));
 
     let mut tasks = JoinSet::new();
     for (mailbox, mailbox_status) in config.mailboxes.into_iter().zip(status.mailboxes()) {

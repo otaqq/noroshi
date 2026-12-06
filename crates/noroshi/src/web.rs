@@ -58,7 +58,7 @@ pub async fn serve(listener: TcpListener, status: Arc<Status>) -> std::io::Resul
 
 /// The status page as of `now`.
 fn render(status: &Status, now: SystemTime) -> String {
-    let mut rows = String::new();
+    let mut mailbox_rows = String::new();
     for m in status.mailboxes() {
         let v = m.view();
         let (class, state) = match &v.connection {
@@ -82,7 +82,7 @@ fn render(status: &Status, now: SystemTime) -> String {
             .map_or("&ndash;".to_string(), |t| when(t, now));
         let last_uid = v.last_uid.map_or("&ndash;".to_string(), |u| u.to_string());
         let _ = writeln!(
-            rows,
+            mailbox_rows,
             "<tr><td>{}</td><td>{}</td><td>{}</td><td class=\"{class}\">{state}</td>\
              <td>{waits}</td><td>{last_response}</td><td>{last_uid}</td></tr>",
             escape(&m.name),
@@ -90,6 +90,44 @@ fn render(status: &Status, now: SystemTime) -> String {
             escape(&m.folder),
         );
     }
+    let history = status.history();
+    let recent = history.recent();
+    let notifications = if recent.is_empty() {
+        "<p class=\"muted\">None since the start.</p>".to_string()
+    } else {
+        let mut rows = String::new();
+        for n in &recent {
+            let mut results = String::new();
+            for r in &n.results {
+                let via = if r.rule.is_empty() {
+                    String::new()
+                } else {
+                    format!(" <span class=\"muted\">(rule {})</span>", escape(&r.rule))
+                };
+                let outcome = match &r.error {
+                    None => "<span class=\"ok\">sent</span>".to_string(),
+                    Some(e) => format!("<span class=\"fail\">failed: {}</span>", escape(e)),
+                };
+                let _ = write!(
+                    results,
+                    "<div>{}{via}: {outcome}</div>",
+                    escape(&r.notifier)
+                );
+            }
+            let _ = writeln!(
+                rows,
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{results}</td></tr>",
+                when(n.at, now),
+                escape(&n.mailbox),
+                n.uid,
+                escape(&n.from),
+                escape(&n.subject),
+            );
+        }
+        format!(
+            "<table>\n<thead><tr><th>Time</th><th>Mailbox</th><th>UID</th><th>From</th><th>Subject</th><th>Notifiers</th></tr></thead>\n<tbody>\n{rows}</tbody>\n</table>"
+        )
+    };
     format!(
         r#"<!DOCTYPE html>
 <html lang="en">
@@ -121,13 +159,17 @@ th, td {{ text-align: left; padding: .3rem .8rem; border-bottom: 1px solid #ddd;
 <table>
 <thead><tr><th>Mailbox</th><th>Account</th><th>Folder</th><th>State</th><th>Waits with</th><th>Last server response</th><th>Last UID</th></tr></thead>
 <tbody>
-{rows}</tbody>
+{mailbox_rows}</tbody>
 </table>
+<h2>Recent notifications</h2>
+<p class="muted">The last {capacity} are kept in memory, newest first, and lost on restart.</p>
+{notifications}
 </body>
 </html>
 "#,
         version = env!("CARGO_PKG_VERSION"),
         started = when(status.started(), now),
+        capacity = history.capacity(),
     )
 }
 
@@ -235,6 +277,7 @@ fn root_cause(e: &dyn std::error::Error) -> String {
 mod tests {
     use super::*;
     use crate::config::{Mailbox, Secret};
+    use crate::status::{Notification, NotifierResult};
 
     fn mailbox(name: &str) -> Mailbox {
         Mailbox {
@@ -248,7 +291,7 @@ mod tests {
     }
 
     fn status() -> Arc<Status> {
-        Arc::new(Status::new(&[mailbox("alerts")]))
+        Arc::new(Status::new(&[mailbox("alerts")], 10))
     }
 
     fn client() -> reqwest::Client {
@@ -325,11 +368,14 @@ mod tests {
 
     #[test]
     fn the_page_shows_each_mailbox_state() {
-        let status = Status::new(&[
-            mailbox("connecting"),
-            mailbox("watching"),
-            mailbox("failing"),
-        ]);
+        let status = Status::new(
+            &[
+                mailbox("connecting"),
+                mailbox("watching"),
+                mailbox("failing"),
+            ],
+            10,
+        );
         let [connecting, watching, failing] = status.mailboxes() else {
             unreachable!()
         };
@@ -375,7 +421,7 @@ mod tests {
 
     #[test]
     fn the_page_escapes_names_from_the_configuration() {
-        let status = Status::new(&[mailbox("<script>")]);
+        let status = Status::new(&[mailbox("<script>")], 10);
         let page = render(&status, SystemTime::now());
         assert!(page.contains("<tr><td>&lt;script&gt;</td>"));
         assert!(!page.contains("<script>"));
@@ -383,13 +429,69 @@ mod tests {
 
     #[test]
     fn a_retry_that_is_due_reads_retrying_now() {
-        let status = Status::new(&[mailbox("m")]);
+        let status = Status::new(&[mailbox("m")], 10);
         status.mailboxes()[0].ended("IDLE timed out".into(), Duration::ZERO);
         let page = render(&status, SystemTime::now() + Duration::from_secs(1));
         assert!(
             page.contains("IDLE timed out &mdash; retrying now"),
             "{page}"
         );
+    }
+
+    #[test]
+    fn the_page_lists_recent_notifications_with_each_notifier_result() {
+        let status = Status::new(&[mailbox("alerts")], 10);
+        let sent_at = SystemTime::now();
+        status.history().push(Notification {
+            at: sent_at,
+            mailbox: "alerts".into(),
+            uid_validity: 1,
+            uid: 17,
+            from: "wordpress@example.com".into(),
+            subject: "Wordfence <alert>".into(),
+            results: vec![
+                NotifierResult {
+                    notifier: "slack".into(),
+                    rule: "wordfence".into(),
+                    error: None,
+                },
+                NotifierResult {
+                    notifier: "discord".into(),
+                    rule: "wordfence".into(),
+                    error: Some("HTTP 404: <unknown webhook>".into()),
+                },
+            ],
+        });
+
+        let page = render(&status, sent_at + Duration::from_secs(5));
+        assert!(page.contains("The last 10 are kept"), "{page}");
+        let row = page
+            .lines()
+            .find(|l| l.contains("<td>17</td>"))
+            .unwrap_or_else(|| panic!("no notification row in {page}"));
+        assert!(
+            row.contains("(5 s ago)</td><td>alerts</td><td>17</td>"),
+            "{row}"
+        );
+        assert!(
+            row.contains("<td>wordpress@example.com</td><td>Wordfence &lt;alert&gt;</td>"),
+            "{row}"
+        );
+        assert!(
+            row.contains(r#"<div>slack <span class="muted">(rule wordfence)</span>: <span class="ok">sent</span></div>"#),
+            "{row}"
+        );
+        assert!(
+            row.contains(r#"<span class="fail">failed: HTTP 404: &lt;unknown webhook&gt;</span>"#),
+            "{row}"
+        );
+    }
+
+    #[test]
+    fn the_page_says_when_nothing_was_sent_yet() {
+        let page = render(&Status::new(&[mailbox("alerts")], 10), SystemTime::now());
+        assert!(page.contains("<h2>Recent notifications</h2>"));
+        assert!(page.contains("None since the start."));
     }
 
     #[tokio::test]
