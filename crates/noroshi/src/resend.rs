@@ -5,17 +5,17 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::config::{DeleteAction, Mailbox};
+use crate::config::DeleteAction;
 use crate::dispatch::Dispatcher;
+use crate::live::Live;
 use crate::mail::ParsedMail;
 use crate::status::{History, Notification, NotifierResult, ResendRefused};
 use crate::watch::{Connector, Handler, Incoming, refetch};
 
-/// Resends entries of a [`History`].
+/// Resends entries of a [`History`], with the current mailboxes and notifiers.
 pub struct Resender<C> {
-    mailboxes: Vec<Mailbox>,
+    live: Arc<Live>,
     connector: Arc<C>,
-    dispatcher: Arc<Dispatcher>,
     history: Arc<History>,
     /// Timeout of each IMAP command.
     timeout: Duration,
@@ -23,16 +23,14 @@ pub struct Resender<C> {
 
 impl<C: Connector> Resender<C> {
     pub fn new(
-        mailboxes: Vec<Mailbox>,
+        live: Arc<Live>,
         connector: Arc<C>,
-        dispatcher: Arc<Dispatcher>,
         history: Arc<History>,
         timeout: Duration,
     ) -> Resender<C> {
         Resender {
-            mailboxes,
+            live,
             connector,
-            dispatcher,
             history,
             timeout,
         }
@@ -56,8 +54,9 @@ impl<C: Connector> Resender<C> {
     /// end (in a task of its own when a client may go away): if it is dropped
     /// halfway, the entry stays marked as running.
     pub async fn run(&self, n: Notification) {
+        let current = self.live.current();
         let retry = Retry {
-            dispatcher: &self.dispatcher,
+            dispatcher: &current.dispatcher,
             targets: n
                 .results
                 .iter()
@@ -67,7 +66,7 @@ impl<C: Connector> Resender<C> {
             delete: n.delete,
             results: Mutex::new(Vec::new()),
         };
-        let error = match self.mailboxes.iter().find(|m| m.name == n.mailbox) {
+        let error = match current.mailboxes.iter().find(|m| m.name == n.mailbox) {
             None => Some(format!("mailbox \"{}\" is no longer configured", n.mailbox)),
             Some(m) => refetch(
                 m,
@@ -127,7 +126,7 @@ impl Handler for Retry<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Config, Secret};
+    use crate::config::{Config, Mailbox, Secret};
     use crate::notify::{RetryPolicy, Sender};
     use crate::status::Resend;
     use crate::watch::TlsConnector;
@@ -157,9 +156,8 @@ mod tests {
         .unwrap();
         let sender = Sender::new(RetryPolicy { delays: vec![] }).unwrap();
         Resender::new(
-            mailboxes,
+            Arc::new(Live::new(Dispatcher::new(&config, sender), mailboxes)),
             Arc::new(TlsConnector::new().unwrap()),
-            Arc::new(Dispatcher::new(&config, sender)),
             history,
             Duration::from_secs(5),
         )

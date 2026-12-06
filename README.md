@@ -77,18 +77,21 @@ journalctl -u noroshi -f
 
 The service runs as a throwaway user (`DynamicUser=yes`) with its state in `/var/lib/noroshi`, so the configuration must be world-readable and the secrets live only in the environment file, which systemd reads as root. An invalid configuration (exit status 2) is not restarted.
 
+After editing `config.toml`, `sudo systemctl reload noroshi` applies it without dropping the connections of unchanged mailboxes; an invalid file is logged and the running configuration kept. A changed secret in the environment file needs `sudo systemctl restart noroshi`.
+
 ### Docker Compose
 
 ```bash
 cd crates/noroshi/deploy/compose
-cp ../config.example.toml config.toml   # then edit
-cp .env.example .env                    # then fill in
+mkdir config
+cp ../config.example.toml config/config.toml   # then edit
+cp .env.example .env                          # then fill in
 docker compose up -d
 docker compose exec noroshi /usr/local/bin/noroshi check
 docker compose logs -f
 ```
 
-The image holds only the static binary (no shell) and runs as UID 65532; the state is kept in the `state` volume. A container health check comes with the web UI in v0.2.
+The image holds only the static binary (no shell) and runs as UID 65532; the state is kept in the `state` volume. A container health check comes with the web UI in v0.2. After editing `config/config.toml`, `docker compose kill -s HUP noroshi` reloads it (a changed `.env` needs `docker compose up -d`). The directory is mounted rather than the file because editors replace the file on save, and a single-file mount keeps showing the old one.
 
 ### Footprint
 

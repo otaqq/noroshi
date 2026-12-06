@@ -117,7 +117,7 @@ noroshi [-c FILE] healthcheck
 
 | Command | What it does |
 |---|---|
-| `run` | Watches every `[[mailbox]]` (one task each) until `SIGTERM` / Ctrl-C. Needs at least one mailbox. With `[web]`, also serves the web UI; an address that cannot be bound stops it with status 1. |
+| `run` | Watches every `[[mailbox]]` (one task each) until `SIGTERM` / Ctrl-C; `SIGHUP` reloads the file (see *Deployment*). Needs at least one mailbox. With `[web]`, also serves the web UI; an address that cannot be bound stops it with status 1. |
 | `check` | Validates the file, checks that the state directory is writable, and logs in to every mailbox read-only (`EXAMINE`; nothing is fetched or flagged). Reports IDLE support and every rule whose `delete` the server cannot carry out (see [config.md](config.md)). Notifiers are not contacted, because that would post a message. `--no-connect` stops after the file. |
 | `send` | Sends one notification. Without `--notifier`, the rules decide as for mail (`--title` is matched as the subject; rules with `mailbox` never match). With `--notifier`, it goes to those notifiers directly. `--body -` reads the body from standard input. This is the integration path for environments without a library (see *Scope boundary*), and the way to try a notifier. |
 | `healthcheck` | Requests `/healthz` from a running `run` on `[web] listen` (an unspecified address such as `0.0.0.0` through loopback) and exits `0` on status 200, `1` otherwise. For container health checks, as the image has no shell or curl. Needs `[web]`. |
@@ -142,10 +142,10 @@ There is no authentication and no config editing. Cross-site POSTs are refused (
 | Target | Shape |
 |---|---|
 | systemd | [crates/noroshi/deploy/systemd/noroshi.service](../crates/noroshi/deploy/systemd/noroshi.service): `DynamicUser=yes` and `StateDirectory=noroshi` (state in `/var/lib/noroshi`); secrets via `EnvironmentFile=`; sandboxed (no capabilities, `SystemCallFilter=@system-service`, `MemoryDenyWriteExecute=yes`, IPv4/IPv6/Unix sockets only). Exit status 2 (invalid configuration) is not restarted. |
-| Docker / Compose | [crates/noroshi/Dockerfile](../crates/noroshi/Dockerfile): a static musl binary in a `scratch` image, running as UID 65532. [crates/noroshi/deploy/compose/](../crates/noroshi/deploy/compose/): config mounted read-only, a named volume for the state dir, secrets from `.env`. Health check (v0.2): `noroshi healthcheck` (the image has no shell or curl). |
+| Docker / Compose | [crates/noroshi/Dockerfile](../crates/noroshi/Dockerfile): a static musl binary in a `scratch` image, running as UID 65532. [crates/noroshi/deploy/compose/](../crates/noroshi/deploy/compose/): the config directory mounted read-only (a directory, so a reload sees an edited file), a named volume for the state dir, secrets from `.env`. Health check (v0.2): `noroshi healthcheck` (the image has no shell or curl). |
 | Kubernetes (Helm) | Deployment with `replicas: 1` and `strategy: Recreate` — two running watchers would send every alert twice, and a rolling update briefly runs two. A PVC for the state dir, config from a ConfigMap, secrets from a Secret as environment variables, a checksum annotation so config changes restart the pod. Probes use `exec: noroshi healthcheck`, so the web UI can stay on loopback. |
 
-Config reload (`SIGHUP`, later) re-reads the file without dropping IMAP connections that did not change.
+Config reload: `SIGHUP` makes `run` re-read the file (`systemctl reload noroshi`, `docker compose kill -s HUP noroshi`). Rules and notifiers are replaced at once; mail being handled at that moment finishes with the old ones. A mailbox whose settings did not change keeps its connection, a new one starts, a removed one stops, and a changed one (host, user, password, folder…) reconnects; a message it was handling at that moment may be notified again, as its UID was not saved yet. An invalid file is logged and the running configuration kept. `[web]` and `[state]` changes, and secrets from the environment (read when the process starts), take effect after a restart. The recent notifications are kept.
 
 ## Message shape sent to notifiers
 

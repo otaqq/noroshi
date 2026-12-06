@@ -4,23 +4,24 @@
 //! configuration or the command line is invalid.
 
 use std::io::{IsTerminal, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Args, Parser, Subcommand};
-use tokio::task::JoinSet;
 use tracing_subscriber::EnvFilter;
 
 use noroshi::check::delete_problems;
 use noroshi::config::Config;
 use noroshi::dispatch::{Delivery, Dispatcher};
+use noroshi::live::Live;
 use noroshi::mail::ParsedMail;
 use noroshi::notify::{RetryPolicy, Sender};
 use noroshi::resend::Resender;
 use noroshi::state::FileStateStore;
 use noroshi::status::Status;
-use noroshi::watch::{TlsConnector, WatchOptions, probe, watch};
+use noroshi::watch::{TlsConnector, WatchOptions, probe};
+use noroshi::watchers::Watchers;
 use noroshi::web;
 
 const DEFAULT_CONFIG: &str = "/etc/noroshi/config.toml";
@@ -100,7 +101,7 @@ fn main() -> ExitCode {
     };
     runtime.block_on(async {
         match cli.command {
-            Command::Run => run(config).await,
+            Command::Run => run(&cli.config, config).await,
             Command::Check { no_connect } => check(&cli.config, config, no_connect).await,
             Command::Send(args) => send(config, args).await,
             Command::Healthcheck => healthcheck(config).await,
@@ -108,8 +109,9 @@ fn main() -> ExitCode {
     })
 }
 
-/// `noroshi run`: one task per mailbox until SIGTERM / Ctrl-C.
-async fn run(config: Config) -> ExitCode {
+/// `noroshi run`: one task per mailbox until SIGTERM / Ctrl-C; SIGHUP
+/// reloads the configuration from `path`.
+async fn run(path: &Path, config: Config) -> ExitCode {
     if config.mailboxes.is_empty() {
         eprintln!("noroshi: no [[mailbox]] is configured; nothing to watch");
         return ExitCode::from(2);
@@ -129,6 +131,10 @@ async fn run(config: Config) -> ExitCode {
         (Err(e), _) => return fail(format!("cannot set up TLS: {e}")),
         (_, Err(e)) => return fail(e.to_string()),
     };
+    let mut signals = match Signals::new() {
+        Ok(s) => s,
+        Err(e) => return fail(format!("cannot install the signal handlers: {e}")),
+    };
     let listener = match &config.web {
         Some(w) => match tokio::net::TcpListener::bind(w.listen).await {
             Ok(l) => Some(l),
@@ -137,44 +143,25 @@ async fn run(config: Config) -> ExitCode {
         None => None,
     };
     let history = config.web.as_ref().map_or(0, |w| w.history);
-    let status = Arc::new(Status::new(&config.mailboxes, history));
-    let dispatcher =
-        Arc::new(Dispatcher::new(&config, sender).with_history(status.history().clone()));
+    let status = Arc::new(Status::new(&[], history));
+    let live = Arc::new(Live::new(
+        Dispatcher::new(&config, sender).with_history(status.history().clone()),
+        config.mailboxes.clone(),
+    ));
     let opts = Arc::new(WatchOptions::default());
     let app = Arc::new(web::App {
         status: status.clone(),
         resender: Resender::new(
-            config.mailboxes.clone(),
+            live.clone(),
             connector.clone(),
-            dispatcher.clone(),
             status.history().clone(),
             opts.command_timeout,
         ),
     });
-
-    let mut tasks = JoinSet::new();
-    for (mailbox, mailbox_status) in config.mailboxes.into_iter().zip(status.mailboxes()) {
-        let (connector, dispatcher, state, mailbox_status, opts) = (
-            connector.clone(),
-            dispatcher.clone(),
-            state.clone(),
-            mailbox_status.clone(),
-            opts.clone(),
-        );
-        tasks.spawn(async move {
-            watch(
-                &mailbox,
-                connector.as_ref(),
-                dispatcher.as_ref(),
-                state.as_ref(),
-                &mailbox_status,
-                &opts,
-            )
-            .await
-        });
-    }
+    let mut watchers = Watchers::new(connector, state, live.clone(), status.clone(), opts);
+    watchers.apply(&config.mailboxes);
     tracing::info!(
-        mailboxes = tasks.len(),
+        mailboxes = watchers.len(),
         "noroshi {} started",
         env!("CARGO_PKG_VERSION")
     );
@@ -189,37 +176,132 @@ async fn run(config: Config) -> ExitCode {
             None => std::future::pending().await,
         }
     };
+    tokio::pin!(web_server);
 
-    tokio::select! {
-        () = shutdown_signal() => {
-            tracing::info!("shutting down");
-            ExitCode::SUCCESS
-        }
-        // `watch` never returns, so this is a panic.
-        Some(ended) = tasks.join_next() => {
-            tracing::error!(error = ?ended.err(), "a mailbox watcher stopped unexpectedly");
-            ExitCode::FAILURE
-        }
-        ended = web_server => {
-            tracing::error!(error = ?ended.err(), "the web listener stopped unexpectedly");
-            ExitCode::FAILURE
+    let mut running = config;
+    loop {
+        tokio::select! {
+            signal = signals.next() => match signal {
+                Signal::Stop => {
+                    tracing::info!("shutting down");
+                    return ExitCode::SUCCESS;
+                }
+                Signal::Reload => reload(path, &mut running, &live, &mut watchers, &status),
+            },
+            // `watch` never returns, so this is a panic.
+            ended = watchers.ended() => {
+                tracing::error!(error = ?ended, "a mailbox watcher stopped unexpectedly");
+                return ExitCode::FAILURE;
+            }
+            ended = &mut web_server => {
+                tracing::error!(error = ?ended.err(), "the web listener stopped unexpectedly");
+                return ExitCode::FAILURE;
+            }
         }
     }
 }
 
-/// Resolves on SIGTERM (systemd, Docker, Kubernetes) or Ctrl-C.
-async fn shutdown_signal() {
+/// Re-reads the configuration and applies it: rules and notifiers at once,
+/// mailboxes by starting, stopping or reconnecting only those that changed.
+/// An invalid file is logged and the running configuration kept. `[web]` and
+/// `[state]` keep their values until a restart.
+fn reload<S: noroshi::watch::StateStore + 'static>(
+    path: &Path,
+    running: &mut Config,
+    live: &Live,
+    watchers: &mut Watchers<TlsConnector, S>,
+    status: &Status,
+) {
+    tracing::info!(path = %path.display(), "reloading the configuration");
+    let new = match Config::from_path(path) {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!(error = %e, "not reloaded; the running configuration is kept");
+            return;
+        }
+    };
+    if new.mailboxes.is_empty() {
+        tracing::error!(
+            "not reloaded: no [[mailbox]] is configured; the running configuration is kept"
+        );
+        return;
+    }
+    let sender = match Sender::new(RetryPolicy::default()) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::error!(error = %e, "not reloaded; the running configuration is kept");
+            return;
+        }
+    };
+    if new.web != running.web {
+        tracing::warn!("[web] changes take effect after a restart");
+    }
+    if new.state != running.state {
+        tracing::warn!("[state] changes take effect after a restart");
+    }
+    live.replace(
+        Dispatcher::new(&new, sender).with_history(status.history().clone()),
+        new.mailboxes.clone(),
+    );
+    let changes = watchers.apply(&new.mailboxes);
+    tracing::info!(
+        notifiers = new.notifiers.len(),
+        rules = new.rules.len(),
+        started = ?changes.started,
+        stopped = ?changes.stopped,
+        reconnected = ?changes.restarted,
+        "configuration reloaded"
+    );
+    *running = Config {
+        web: running.web.clone(),
+        state: running.state.clone(),
+        ..new
+    };
+}
+
+/// What a signal asks of `run`.
+enum Signal {
+    Stop,
+    Reload,
+}
+
+/// SIGTERM (systemd, Docker, Kubernetes) and Ctrl-C stop; SIGHUP reloads.
+struct Signals {
     #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-        let mut term = signal(SignalKind::terminate()).expect("install the SIGTERM handler");
-        tokio::select! {
-            _ = term.recv() => {}
-            _ = tokio::signal::ctrl_c() => {}
+    term: tokio::signal::unix::Signal,
+    #[cfg(unix)]
+    hup: tokio::signal::unix::Signal,
+}
+
+impl Signals {
+    fn new() -> std::io::Result<Signals> {
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{SignalKind, signal};
+            Ok(Signals {
+                term: signal(SignalKind::terminate())?,
+                hup: signal(SignalKind::hangup())?,
+            })
+        }
+        #[cfg(not(unix))]
+        Ok(Signals {})
+    }
+
+    async fn next(&mut self) -> Signal {
+        #[cfg(unix)]
+        {
+            tokio::select! {
+                _ = self.term.recv() => Signal::Stop,
+                _ = tokio::signal::ctrl_c() => Signal::Stop,
+                _ = self.hup.recv() => Signal::Reload,
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+            Signal::Stop
         }
     }
-    #[cfg(not(unix))]
-    let _ = tokio::signal::ctrl_c().await;
 }
 
 /// `noroshi check`: prints one line per finding; exit 1 if any is a problem.

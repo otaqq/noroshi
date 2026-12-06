@@ -6,6 +6,7 @@ After=network-online.target
 
 [Service]
 ExecStart=/usr/local/bin/noroshi run
+ExecReload=/bin/kill -HUP $MAINPID
 Environment=NOROSHI_CONFIG=/etc/noroshi/config.toml
 EnvironmentFile=/etc/noroshi/noroshi.env
 Restart=on-failure

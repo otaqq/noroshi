@@ -3,7 +3,7 @@
 //! dispatcher. Read by the status page.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime};
 
 use crate::config::{DeleteAction, Mailbox};
@@ -13,7 +13,7 @@ use crate::config::{DeleteAction, Mailbox};
 #[derive(Debug)]
 pub struct Status {
     started: SystemTime,
-    mailboxes: Vec<Arc<MailboxStatus>>,
+    mailboxes: RwLock<Vec<Arc<MailboxStatus>>>,
     history: Arc<History>,
 }
 
@@ -22,10 +22,12 @@ impl Status {
     pub fn new(mailboxes: &[Mailbox], history: usize) -> Status {
         Status {
             started: SystemTime::now(),
-            mailboxes: mailboxes
-                .iter()
-                .map(|m| Arc::new(MailboxStatus::new(m)))
-                .collect(),
+            mailboxes: RwLock::new(
+                mailboxes
+                    .iter()
+                    .map(|m| Arc::new(MailboxStatus::new(m)))
+                    .collect(),
+            ),
             history: Arc::new(History::new(history)),
         }
     }
@@ -39,8 +41,13 @@ impl Status {
         self.started
     }
 
-    pub fn mailboxes(&self) -> &[Arc<MailboxStatus>] {
-        &self.mailboxes
+    pub fn mailboxes(&self) -> Vec<Arc<MailboxStatus>> {
+        self.mailboxes.read().unwrap().clone()
+    }
+
+    /// Replaces the list after a reload.
+    pub fn set_mailboxes(&self, mailboxes: Vec<Arc<MailboxStatus>>) {
+        *self.mailboxes.write().unwrap() = mailboxes;
     }
 }
 
@@ -319,7 +326,7 @@ mod tests {
     #[test]
     fn status_lists_mailboxes_in_configuration_order() {
         let status = Status::new(&[mailbox("b", 993), mailbox("a", 993)], 10);
-        let names: Vec<&str> = status.mailboxes().iter().map(|m| m.name.as_str()).collect();
+        let names: Vec<String> = status.mailboxes().iter().map(|m| m.name.clone()).collect();
         assert_eq!(names, ["b", "a"]);
     }
 

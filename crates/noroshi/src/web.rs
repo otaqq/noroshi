@@ -361,6 +361,7 @@ mod tests {
     use super::*;
     use crate::config::{Config, Mailbox, Secret};
     use crate::dispatch::Dispatcher;
+    use crate::live::Live;
     use crate::notify::{RetryPolicy, Sender};
     use crate::status::{Notification, NotifierResult};
     use crate::watch::TlsConnector;
@@ -393,9 +394,8 @@ mod tests {
         let sender = Sender::new(RetryPolicy { delays: vec![] }).unwrap();
         Arc::new(App {
             resender: Resender::new(
-                vec![],
+                Arc::new(Live::new(Dispatcher::new(&config, sender), vec![])),
                 Arc::new(TlsConnector::new().unwrap()),
-                Arc::new(Dispatcher::new(&config, sender)),
                 status.history().clone(),
                 Duration::from_secs(5),
             ),
@@ -497,7 +497,8 @@ mod tests {
             ],
             10,
         );
-        let [connecting, watching, failing] = status.mailboxes() else {
+        let listed = status.mailboxes();
+        let [connecting, watching, failing] = listed.as_slice() else {
             unreachable!()
         };
         let _ = connecting;
@@ -780,17 +781,19 @@ mod tests {
         let config = Config::from_toml_str("", |_| None).unwrap();
         let app = Arc::new(App {
             resender: Resender::new(
-                vec![Mailbox {
-                    name: "alerts".into(),
-                    host: "127.0.0.1".into(),
-                    port,
-                    ..mailbox("alerts")
-                }],
-                Arc::new(PlainConnector),
-                Arc::new(Dispatcher::new(
-                    &config,
-                    Sender::new(RetryPolicy { delays: vec![] }).unwrap(),
+                Arc::new(Live::new(
+                    Dispatcher::new(
+                        &config,
+                        Sender::new(RetryPolicy { delays: vec![] }).unwrap(),
+                    ),
+                    vec![Mailbox {
+                        name: "alerts".into(),
+                        host: "127.0.0.1".into(),
+                        port,
+                        ..mailbox("alerts")
+                    }],
                 )),
+                Arc::new(PlainConnector),
                 status.history().clone(),
                 Duration::from_millis(300),
             ),

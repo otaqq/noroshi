@@ -1314,9 +1314,8 @@ mod tests {
             resend: Resend::Never,
         });
         let resender = crate::resend::Resender::new(
-            vec![m.clone()],
+            Arc::new(crate::live::Live::new(dispatcher, vec![m.clone()])),
             Arc::new(PlainConnector),
-            Arc::new(dispatcher),
             history.clone(),
             Duration::from_secs(10),
         );
