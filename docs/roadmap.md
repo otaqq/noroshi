@@ -17,19 +17,20 @@
 
 1. ~~Config loading and validation~~ (done).
 2. ~~Rule matching~~ (done).
-3. ~~Notifiers with retry~~ (done; not yet tried against the real services).
-4. ~~IMAP watch loop~~ (done; tested against Dovecot; a real Gmail login with an app password not yet tried).
+3. ~~Notifiers with retry~~ (done; Slack and Discord tried against the real services).
+4. ~~IMAP watch loop~~ (done; tested against Dovecot and a real Gmail mailbox).
 5. ~~State file~~ (done).
 6. ~~Mail decoding~~ (done).
 7. ~~Rule `delete` action~~ (done).
 8. ~~`noroshi run`, `check` and `send`~~ (done).
-9. Try it for real: a Gmail mailbox with an app password, and each chat service. Done: Gmail login, IDLE delivery and rule filtering; Slack and Discord. Left: Teams, Google Chat, Telegram, and `delete` on Gmail.
+9. ~~Try it for real~~ (done: a Gmail mailbox with an app password — login, IDLE delivery, rule filtering, `delete = "trash"` — and Slack and Discord).
 10. systemd unit and Docker Compose example.
 11. Measure resident memory and binary size; record the numbers in the README.
 12. Release automation with `dist`; container image.
 
 ## Then: v0.2
 
+- Try Teams, Google Chat and Telegram against the real services.
 - Web UI: status, recent notifications, resend; `/healthz` and `noroshi healthcheck`.
 - Helm chart.
 - Config reload on `SIGHUP`.
