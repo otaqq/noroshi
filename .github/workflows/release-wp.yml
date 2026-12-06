@@ -37,4 +37,4 @@ jobs:
         run: |
           pre=; case "$GITHUB_REF_NAME" in *-*-*) pre=--prerelease ;; esac
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --generate-notes $pre \
-            --title "noroshi-wp ${GITHUB_REF_NAME#wp-v}" "noroshi-$GITHUB_REF_NAME.zip" SHA256SUMS
+            --title "wp:${GITHUB_REF_NAME#wp-v}" "noroshi-$GITHUB_REF_NAME.zip" SHA256SUMS
