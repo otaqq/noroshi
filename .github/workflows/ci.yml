@@ -105,6 +105,18 @@ jobs:
       - if: matrix.php == '7.4'
         run: docker run --rm -u "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/app" -w /app/wp/noroshi php composer lint
 
+  # The plugin in a real WordPress (wp-env): wp_mail() in a web request is forwarded on shutdown
+  wp-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - run: npx -y @wordpress/env start
+        working-directory: wp/noroshi
+      - run: wp/noroshi/e2e/run.sh
+
   # The Helm chart: the versions match Cargo.toml, lint and render with every optional part on (ci/test-values.yaml)
   # against the Kubernetes schemas, then install it with the image just built on a throwaway kind cluster and run the
   # health check in the Pod

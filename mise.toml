@@ -48,6 +48,10 @@ description = "Stop the wp-env WordPress"
 dir = "wp/noroshi"
 run = "npx -y @wordpress/env stop"
 
+[tasks.wp-e2e]
+description = "E2E on the wp-env tests site: a password reset mail is forwarded to a local receiver (needs wp-env-start)"
+run = "wp/noroshi/e2e/run.sh"
+
 [tasks.wp-i18n]
 description = "Regenerate languages/noroshi.pot from the code and the .mo files from the .po files (needs wp-env-start)"
 dir = "wp/noroshi"
