@@ -13,6 +13,7 @@
 - Rule `delete` action: `trash` via SPECIAL-USE and `UID MOVE`, `expunge` via `UID EXPUNGE`. IMAP tests run against Dovecot.
 - Command line: `noroshi run`, `check` and `send`.
 - systemd unit, Dockerfile and Docker Compose example.
+- Release profile tuned for size; footprint measured (README).
 
 ## Next: `noroshi` watcher v0.1
 
@@ -26,7 +27,7 @@
 8. ~~`noroshi run`, `check` and `send`~~ (done).
 9. ~~Try it for real~~ (done: a Gmail mailbox with an app password — login, IDLE delivery, rule filtering, `delete = "trash"` — and Slack and Discord).
 10. ~~systemd unit and Docker Compose example~~ (done; the unit's syscall, memory and socket restrictions were tried with a real Gmail mailbox under a user systemd; `DynamicUser` and the capability settings need a root install, not yet tried).
-11. Measure resident memory and binary size; record the numbers in the README.
+11. ~~Measure resident memory and binary size~~ (done; numbers in the README, release profile tuned for size).
 12. Release automation with `dist`; container image.
 
 ## Then: v0.2

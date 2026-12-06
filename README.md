@@ -81,6 +81,18 @@ docker compose logs -f
 
 The image holds only the static binary (no shell) and runs as UID 65532; the state is kept in the `state` volume. A container health check comes with the web UI in v0.2.
 
+### Footprint
+
+The release profile in `Cargo.toml` favours size (`opt-level = "s"`, LTO, one codegen unit, stripped). Measured with Rust 1.99 on x86_64 Linux with 8 CPUs, watching a Gmail inbox over IMAP IDLE, 20 seconds after start (`VmRSS` in `/proc/<pid>/status`):
+
+| | static musl (container image) | glibc |
+|---|---|---|
+| Binary | 5.4 MB | 5.3 MB |
+| Resident memory, 1 mailbox | 6.6 MB | 8.4 MB |
+| Resident memory, 5 mailboxes | 6.9 MB | 8.8 MB |
+
+The container image is 5.4 MB. The async runtime starts one worker thread per CPU, and handling a message briefly holds up to 1 MiB of it.
+
 ## Documentation
 
 - [docs/design.md](docs/design.md) — goals, non-goals, architecture, and the decisions behind them

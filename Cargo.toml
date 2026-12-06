@@ -7,3 +7,9 @@ edition = "2024"
 license = "Apache-2.0"
 authors = ["otaqq"]
 repository = "https://github.com/otaqq/noroshi"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
