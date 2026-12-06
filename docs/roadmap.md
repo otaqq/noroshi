@@ -28,7 +28,7 @@
 9. ~~Try it for real~~ (done: a Gmail mailbox with an app password — login, IDLE delivery, rule filtering, `delete = "trash"` — and Slack and Discord).
 10. ~~systemd unit and Docker Compose example~~ (done; the unit's syscall, memory and socket restrictions were tried with a real Gmail mailbox under a user systemd; `DynamicUser` and the capability settings need a root install, not yet tried).
 11. ~~Measure resident memory and binary size~~ (done; numbers in the README, release profile tuned for size).
-12. Release automation and container image (workflows ready; tried with a pre-release; the first release, `v0.1.0`, is not tagged yet).
+12. ~~Release automation and container image~~ (done; first release `v0.1.0`).
 
 ## Then: v0.2
 

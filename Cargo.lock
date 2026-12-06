@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "noroshi"
-version = "0.1.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "async-imap",
  "clap",
