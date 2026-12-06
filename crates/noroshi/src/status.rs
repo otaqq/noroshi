@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use crate::config::Mailbox;
+use crate::config::{DeleteAction, Mailbox};
 
 /// The state of every configured mailbox, in configuration order, and the
 /// recent notifications.
@@ -158,6 +158,8 @@ impl MailboxStatus {
 /// One mail that was sent to notifiers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notification {
+    /// Assigned by [`History::push`]; identifies the entry for a resend.
+    pub id: u64,
     pub at: SystemTime,
     pub mailbox: String,
     pub uid_validity: u32,
@@ -166,6 +168,34 @@ pub struct Notification {
     pub subject: String,
     /// One per notifier, in the order they were chosen.
     pub results: Vec<NotifierResult>,
+    /// The rules' delete action, carried out once every notifier has succeeded.
+    pub delete: Option<DeleteAction>,
+    pub resend: Resend,
+}
+
+/// Whether a notification was resent from the web UI.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Resend {
+    #[default]
+    Never,
+    Running,
+    /// The last resend finished at `at`; `error` when the message could not
+    /// be fetched again (the notifiers' own results are in `results`).
+    Done {
+        at: SystemTime,
+        error: Option<String>,
+    },
+}
+
+/// Why [`History::begin_resend`] refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ResendRefused {
+    #[error("the notification is no longer in the history")]
+    NotFound,
+    #[error("a resend is already running")]
+    Running,
+    #[error("every notifier already succeeded")]
+    Delivered,
 }
 
 impl Notification {
@@ -189,14 +219,21 @@ pub struct NotifierResult {
 #[derive(Debug)]
 pub struct History {
     capacity: usize,
-    entries: Mutex<VecDeque<Notification>>,
+    entries: Mutex<Entries>,
+}
+
+#[derive(Debug, Default)]
+struct Entries {
+    next_id: u64,
+    /// Newest first.
+    list: VecDeque<Notification>,
 }
 
 impl History {
     pub fn new(capacity: usize) -> History {
         History {
             capacity,
-            entries: Mutex::new(VecDeque::with_capacity(capacity)),
+            entries: Mutex::new(Entries::default()),
         }
     }
 
@@ -205,21 +242,61 @@ impl History {
         self.capacity
     }
 
-    /// Adds `n`, dropping the oldest entry when full.
-    pub fn push(&self, n: Notification) {
+    /// Adds `n` with the next id, dropping the oldest entry when full.
+    pub fn push(&self, mut n: Notification) {
         if self.capacity == 0 {
             return;
         }
         let mut entries = self.entries.lock().unwrap();
-        if entries.len() == self.capacity {
-            entries.pop_back();
+        entries.next_id += 1;
+        n.id = entries.next_id;
+        if entries.list.len() == self.capacity {
+            entries.list.pop_back();
         }
-        entries.push_front(n);
+        entries.list.push_front(n);
     }
 
     /// The kept notifications, newest first.
     pub fn recent(&self) -> Vec<Notification> {
-        self.entries.lock().unwrap().iter().cloned().collect()
+        self.entries.lock().unwrap().list.iter().cloned().collect()
+    }
+
+    /// Marks notification `id` as being resent and returns it, unless it is
+    /// gone, already being resent, or fully delivered.
+    pub fn begin_resend(&self, id: u64) -> Result<Notification, ResendRefused> {
+        let mut entries = self.entries.lock().unwrap();
+        let n = entries
+            .list
+            .iter_mut()
+            .find(|n| n.id == id)
+            .ok_or(ResendRefused::NotFound)?;
+        if n.resend == Resend::Running {
+            return Err(ResendRefused::Running);
+        }
+        if n.delivered() {
+            return Err(ResendRefused::Delivered);
+        }
+        n.resend = Resend::Running;
+        Ok(n.clone())
+    }
+
+    /// Ends the resend of `id`: replaces the result of every notifier in
+    /// `results`, and records `error` if the message could not be fetched.
+    /// Nothing happens if the entry has dropped out of the history meanwhile.
+    pub fn finish_resend(&self, id: u64, results: Vec<NotifierResult>, error: Option<String>) {
+        let mut entries = self.entries.lock().unwrap();
+        let Some(n) = entries.list.iter_mut().find(|n| n.id == id) else {
+            return;
+        };
+        for new in results {
+            if let Some(old) = n.results.iter_mut().find(|r| r.notifier == new.notifier) {
+                *old = new;
+            }
+        }
+        n.resend = Resend::Done {
+            at: SystemTime::now(),
+            error,
+        };
     }
 }
 
@@ -300,6 +377,7 @@ mod tests {
 
     fn notification(uid: u32, errors: &[Option<&str>]) -> Notification {
         Notification {
+            id: 0,
             at: SystemTime::now(),
             mailbox: "m".into(),
             uid_validity: 1,
@@ -315,6 +393,8 @@ mod tests {
                     error: e.map(String::from),
                 })
                 .collect(),
+            delete: None,
+            resend: Resend::Never,
         }
     }
 
@@ -340,5 +420,70 @@ mod tests {
     fn a_notification_is_delivered_only_when_every_notifier_succeeded() {
         assert!(notification(1, &[None, None]).delivered());
         assert!(!notification(1, &[None, Some("HTTP 500")]).delivered());
+    }
+
+    #[test]
+    fn push_numbers_the_entries() {
+        let h = History::new(10);
+        h.push(notification(1, &[None]));
+        h.push(notification(2, &[None]));
+        let ids: Vec<u64> = h.recent().iter().map(|n| n.id).collect();
+        assert_eq!(ids, [2, 1]);
+    }
+
+    #[test]
+    fn a_resend_replaces_the_results_of_the_resent_notifiers() {
+        let h = History::new(10);
+        h.push(notification(1, &[None, Some("HTTP 500")]));
+
+        let n = h.begin_resend(1).unwrap();
+        assert_eq!(n.uid, 1);
+        assert_eq!(h.recent()[0].resend, Resend::Running);
+        assert_eq!(h.begin_resend(1), Err(ResendRefused::Running));
+
+        h.finish_resend(
+            1,
+            vec![NotifierResult {
+                notifier: "n1".into(),
+                rule: "r".into(),
+                error: None,
+            }],
+            None,
+        );
+        let n = &h.recent()[0];
+        assert!(n.delivered());
+        assert!(matches!(n.resend, Resend::Done { error: None, .. }));
+        assert_eq!(h.begin_resend(1), Err(ResendRefused::Delivered));
+    }
+
+    #[test]
+    fn a_failed_resend_keeps_the_results_and_records_the_error() {
+        let h = History::new(10);
+        h.push(notification(1, &[Some("HTTP 500")]));
+        h.begin_resend(1).unwrap();
+        h.finish_resend(
+            1,
+            vec![],
+            Some("message UID 1 is no longer in the folder".into()),
+        );
+        let n = &h.recent()[0];
+        assert!(!n.delivered());
+        assert!(
+            matches!(&n.resend, Resend::Done { error: Some(e), .. } if e.contains("no longer")),
+            "{:?}",
+            n.resend
+        );
+        // It can be tried again
+        assert!(h.begin_resend(1).is_ok());
+    }
+
+    #[test]
+    fn a_resend_of_an_unknown_entry_is_refused_and_finishing_it_is_harmless() {
+        let h = History::new(1);
+        h.push(notification(1, &[Some("HTTP 500")]));
+        h.push(notification(2, &[Some("HTTP 500")]));
+        assert_eq!(h.begin_resend(1), Err(ResendRefused::NotFound));
+        h.finish_resend(1, vec![], None);
+        assert_eq!(h.recent()[0].resend, Resend::Never);
     }
 }

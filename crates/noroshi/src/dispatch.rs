@@ -13,7 +13,7 @@ use crate::config::{Config, DeleteAction, Notifier, Rule};
 use crate::mail::ParsedMail;
 use crate::notify::{SendError, Sender};
 use crate::rules::{Decision, evaluate};
-use crate::status::{History, Notification, NotifierResult};
+use crate::status::{History, Notification, NotifierResult, Resend};
 use crate::watch::{Handler, Incoming};
 
 /// Routes mail to notifiers according to the rules. Cheap to share behind an `Arc`.
@@ -122,8 +122,9 @@ impl Dispatcher {
     }
 
     /// Sends to `(notifier, rule)` pairs concurrently, so one slow or retrying
-    /// notifier does not hold up the others.
-    async fn deliver(
+    /// notifier does not hold up the others. Unknown notifiers fail with
+    /// [`SendError::Client`].
+    pub async fn deliver(
         &self,
         mail: &ParsedMail,
         mailbox: Option<&str>,
@@ -147,6 +148,16 @@ impl Dispatcher {
             }
         }))
         .await
+    }
+}
+
+impl From<&Delivery> for NotifierResult {
+    fn from(d: &Delivery) -> NotifierResult {
+        NotifierResult {
+            notifier: d.notifier.clone(),
+            rule: d.rule.clone(),
+            error: d.result.as_ref().err().map(ToString::to_string),
+        }
     }
 }
 
@@ -178,6 +189,7 @@ impl Handler for Dispatcher {
             && !outcome.deliveries.is_empty()
         {
             history.push(Notification {
+                id: 0,
                 at: SystemTime::now(),
                 mailbox: message.mailbox.clone(),
                 uid_validity: message.uid_validity,
@@ -187,12 +199,10 @@ impl Handler for Dispatcher {
                 results: outcome
                     .deliveries
                     .iter()
-                    .map(|d| NotifierResult {
-                        notifier: d.notifier.clone(),
-                        rule: d.rule.clone(),
-                        error: d.result.as_ref().err().map(ToString::to_string),
-                    })
+                    .map(NotifierResult::from)
                     .collect(),
+                delete: outcome.decision.delete,
+                resend: Resend::Never,
             });
         }
         outcome.delete()

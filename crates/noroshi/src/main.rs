@@ -17,6 +17,7 @@ use noroshi::config::Config;
 use noroshi::dispatch::{Delivery, Dispatcher};
 use noroshi::mail::ParsedMail;
 use noroshi::notify::{RetryPolicy, Sender};
+use noroshi::resend::Resender;
 use noroshi::state::FileStateStore;
 use noroshi::status::Status;
 use noroshi::watch::{TlsConnector, WatchOptions, probe, watch};
@@ -140,6 +141,16 @@ async fn run(config: Config) -> ExitCode {
     let dispatcher =
         Arc::new(Dispatcher::new(&config, sender).with_history(status.history().clone()));
     let opts = Arc::new(WatchOptions::default());
+    let app = Arc::new(web::App {
+        status: status.clone(),
+        resender: Resender::new(
+            config.mailboxes.clone(),
+            connector.clone(),
+            dispatcher.clone(),
+            status.history().clone(),
+            opts.command_timeout,
+        ),
+    });
 
     let mut tasks = JoinSet::new();
     for (mailbox, mailbox_status) in config.mailboxes.into_iter().zip(status.mailboxes()) {
@@ -173,7 +184,7 @@ async fn run(config: Config) -> ExitCode {
                 if let Ok(addr) = l.local_addr() {
                     tracing::info!(%addr, "web listener started");
                 }
-                web::serve(l, status).await
+                web::serve(l, app).await
             }
             None => std::future::pending().await,
         }

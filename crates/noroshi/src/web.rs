@@ -1,7 +1,10 @@
-//! The watcher's HTTP listener (`[web]`): the status page at `/` and
-//! `/healthz` for health checks.
+//! The watcher's HTTP listener (`[web]`): the status page at `/`, resending
+//! a failed notification (`POST /resend/{id}`), and `/healthz` for health
+//! checks.
 //!
 //! The listener has no authentication; it binds to loopback by default.
+//! Cross-site POSTs are refused, so another web page open in the same browser
+//! cannot trigger a resend.
 
 use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -9,12 +12,15 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::Router;
-use axum::extract::State;
-use axum::response::Html;
-use axum::routing::get;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
 use tokio::net::TcpListener;
 
-use crate::status::{Connection, Status};
+use crate::resend::Resender;
+use crate::status::{Connection, Resend, Status};
+use crate::watch::Connector;
 
 /// How long `noroshi healthcheck` waits for `/healthz`.
 pub const HEALTHCHECK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -33,17 +39,64 @@ pub enum HealthError {
 /// How often the status page reloads itself, in seconds.
 const RELOAD_SECS: u32 = 30;
 
+/// What the pages read and act on.
+pub struct App<C> {
+    pub status: Arc<Status>,
+    pub resender: Resender<C>,
+}
+
 /// The routes served on `[web] listen`.
-pub fn router(status: Arc<Status>) -> Router {
+pub fn router<C: Connector + 'static>(app: Arc<App<C>>) -> Router {
     Router::new()
-        .route("/", get(page))
+        .route("/", get(page::<C>))
+        .route("/resend/{id}", post(resend::<C>))
         .route("/healthz", get(healthz))
-        .with_state(status)
+        .with_state(app)
 }
 
 /// `GET /`: the status page.
-async fn page(State(status): State<Arc<Status>>) -> Html<String> {
-    Html(render(&status, SystemTime::now()))
+async fn page<C: Connector + 'static>(State(app): State<Arc<App<C>>>) -> Html<String> {
+    Html(render(&app.status, SystemTime::now()))
+}
+
+/// `POST /resend/{id}`: starts resending notification `id` and returns to the
+/// page at once; the page shows it as running and, after a reload, the
+/// outcome. The resend runs in a task of its own, so a client that goes away
+/// does not cut it short.
+async fn resend<C: Connector + 'static>(
+    State(app): State<Arc<App<C>>>,
+    Path(id): Path<u64>,
+    headers: HeaderMap,
+) -> Response {
+    if !same_origin(&headers) {
+        return (StatusCode::FORBIDDEN, "cross-site request refused\n").into_response();
+    }
+    match app.resender.begin(id) {
+        Ok(n) => {
+            let app = app.clone();
+            tokio::spawn(async move { app.resender.run(n).await });
+        }
+        // A stale page: the reloaded page shows why
+        Err(refused) => tracing::debug!(id, reason = %refused, "resend not started"),
+    }
+    Redirect::to("/").into_response()
+}
+
+/// True unless the browser says the request comes from another site: by
+/// `Sec-Fetch-Site` where sent, else by comparing `Origin` with `Host`.
+/// Requests without either (curl, scripts) are allowed.
+fn same_origin(headers: &HeaderMap) -> bool {
+    let text = |name| headers.get(name).and_then(|v| v.to_str().ok());
+    if let Some(site) = text(header::HeaderName::from_static("sec-fetch-site")) {
+        return matches!(site, "same-origin" | "none");
+    }
+    match (text(header::ORIGIN), text(header::HOST)) {
+        (None, _) => true,
+        (Some(origin), Some(host)) => origin
+            .split_once("://")
+            .is_some_and(|(_, origin_host)| origin_host == host),
+        (Some(_), None) => false,
+    }
 }
 
 /// `GET /healthz`: 200 while the process serves requests.
@@ -52,8 +105,11 @@ async fn healthz() -> &'static str {
 }
 
 /// Serves [`router`] on `listener` until the task is dropped.
-pub async fn serve(listener: TcpListener, status: Arc<Status>) -> std::io::Result<()> {
-    axum::serve(listener, router(status)).await
+pub async fn serve<C: Connector + 'static>(
+    listener: TcpListener,
+    app: Arc<App<C>>,
+) -> std::io::Result<()> {
+    axum::serve(listener, router(app)).await
 }
 
 /// The status page as of `now`.
@@ -114,6 +170,32 @@ fn render(status: &Status, now: SystemTime) -> String {
                     escape(&r.notifier)
                 );
             }
+            match &n.resend {
+                Resend::Never => {}
+                Resend::Running => results.push_str("<div class=\"muted\">resending&hellip;</div>"),
+                Resend::Done { at, error: None } => {
+                    let _ = write!(
+                        results,
+                        "<div class=\"muted\">resent {}</div>",
+                        when(*at, now)
+                    );
+                }
+                Resend::Done { at, error: Some(e) } => {
+                    let _ = write!(
+                        results,
+                        "<div class=\"fail\">resend {}: {}</div>",
+                        when(*at, now),
+                        escape(e)
+                    );
+                }
+            }
+            if !n.delivered() && n.resend != Resend::Running {
+                let _ = write!(
+                    results,
+                    "<form method=\"post\" action=\"/resend/{}\"><button>Resend to the failed notifiers</button></form>",
+                    n.id
+                );
+            }
             let _ = writeln!(
                 rows,
                 "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{results}</td></tr>",
@@ -143,6 +225,7 @@ th, td {{ text-align: left; padding: .3rem .8rem; border-bottom: 1px solid #ddd;
 .ok {{ color: #1a7f37; }}
 .fail {{ color: #cf222e; }}
 .muted {{ color: #666; }}
+form {{ margin: .3rem 0 0; }}
 @media (prefers-color-scheme: dark) {{
   body {{ color: #ddd; background: #111; }}
   th, td {{ border-color: #333; }}
@@ -276,8 +359,11 @@ fn root_cause(e: &dyn std::error::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Mailbox, Secret};
+    use crate::config::{Config, Mailbox, Secret};
+    use crate::dispatch::Dispatcher;
+    use crate::notify::{RetryPolicy, Sender};
     use crate::status::{Notification, NotifierResult};
+    use crate::watch::TlsConnector;
 
     fn mailbox(name: &str) -> Mailbox {
         Mailbox {
@@ -301,11 +387,46 @@ mod tests {
             .unwrap()
     }
 
+    /// An app whose resends reach no mailbox: none is configured.
+    fn app(status: Arc<Status>) -> Arc<App<TlsConnector>> {
+        let config = Config::from_toml_str("", |_| None).unwrap();
+        let sender = Sender::new(RetryPolicy { delays: vec![] }).unwrap();
+        Arc::new(App {
+            resender: Resender::new(
+                vec![],
+                Arc::new(TlsConnector::new().unwrap()),
+                Arc::new(Dispatcher::new(&config, sender)),
+                status.history().clone(),
+                Duration::from_secs(5),
+            ),
+            status,
+        })
+    }
+
     async fn start_with(status: Arc<Status>) -> SocketAddr {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        tokio::spawn(serve(listener, status));
+        tokio::spawn(serve(listener, app(status)));
         addr
+    }
+
+    fn failed_notification() -> Notification {
+        Notification {
+            id: 0,
+            at: SystemTime::now(),
+            mailbox: "alerts".into(),
+            uid_validity: 1,
+            uid: 17,
+            from: "wordpress@example.com".into(),
+            subject: "Wordfence alert".into(),
+            results: vec![NotifierResult {
+                notifier: "slack".into(),
+                rule: "wordfence".into(),
+                error: Some("HTTP 500".into()),
+            }],
+            delete: None,
+            resend: Resend::Never,
+        }
     }
 
     async fn start() -> SocketAddr {
@@ -443,6 +564,7 @@ mod tests {
         let status = Status::new(&[mailbox("alerts")], 10);
         let sent_at = SystemTime::now();
         status.history().push(Notification {
+            id: 0,
             at: sent_at,
             mailbox: "alerts".into(),
             uid_validity: 1,
@@ -461,6 +583,8 @@ mod tests {
                     error: Some("HTTP 404: <unknown webhook>".into()),
                 },
             ],
+            delete: None,
+            resend: Resend::Never,
         });
 
         let page = render(&status, sent_at + Duration::from_secs(5));
@@ -485,6 +609,243 @@ mod tests {
             row.contains(r#"<span class="fail">failed: HTTP 404: &lt;unknown webhook&gt;</span>"#),
             "{row}"
         );
+    }
+
+    #[test]
+    fn only_failed_notifications_get_a_resend_button() {
+        let status = Status::new(&[mailbox("alerts")], 10);
+        let mut sent = failed_notification();
+        sent.uid = 1;
+        sent.results[0].error = None;
+        status.history().push(sent);
+        status.history().push(failed_notification());
+
+        let page = render(&status, SystemTime::now());
+        let row = |uid: u32| {
+            page.lines()
+                .find(|l| l.contains(&format!("<td>{uid}</td>")))
+                .unwrap()
+                .to_string()
+        };
+        assert!(!row(1).contains("<form"), "{}", row(1));
+        assert!(
+            row(17).contains(r#"<form method="post" action="/resend/2"><button>"#),
+            "{}",
+            row(17)
+        );
+    }
+
+    #[test]
+    fn the_page_shows_a_running_or_finished_resend() {
+        let status = Status::new(&[mailbox("alerts")], 10);
+        let history = status.history();
+        history.push(failed_notification());
+
+        history.begin_resend(1).unwrap();
+        let page = render(&status, SystemTime::now());
+        assert!(page.contains("resending&hellip;"));
+        assert!(!page.contains("<form"), "no second resend while one runs");
+
+        history.finish_resend(
+            1,
+            vec![],
+            Some("message UID 17 is no longer in the folder".into()),
+        );
+        let page = render(&status, SystemTime::now());
+        assert!(page.contains(r#"<div class="fail">resend "#));
+        assert!(page.contains("(0 s ago): message UID 17 is no longer in the folder</div>"));
+        assert!(page.contains("<form"), "it can be tried again");
+
+        history.begin_resend(1).unwrap();
+        history.finish_resend(
+            1,
+            vec![NotifierResult {
+                notifier: "slack".into(),
+                rule: "wordfence".into(),
+                error: None,
+            }],
+            None,
+        );
+        let page = render(&status, SystemTime::now());
+        assert!(page.contains(r#"<div class="muted">resent "#));
+        assert!(page.contains(r#"<span class="ok">sent</span>"#));
+        assert!(!page.contains("<form"));
+    }
+
+    #[test]
+    fn same_origin_trusts_the_browser_headers_and_allows_plain_clients() {
+        let headers = |pairs: &[(&'static str, &'static str)]| {
+            let mut h = HeaderMap::new();
+            for (k, v) in pairs {
+                h.insert(*k, v.parse().unwrap());
+            }
+            h
+        };
+        let cases: &[(&[(&str, &str)], bool)] = &[
+            (&[], true),
+            (&[("sec-fetch-site", "same-origin")], true),
+            (&[("sec-fetch-site", "none")], true),
+            (&[("sec-fetch-site", "cross-site")], false),
+            (&[("sec-fetch-site", "same-site")], false),
+            (
+                &[
+                    ("origin", "http://127.0.0.1:7878"),
+                    ("host", "127.0.0.1:7878"),
+                ],
+                true,
+            ),
+            (
+                &[
+                    ("origin", "https://noroshi.example.com"),
+                    ("host", "noroshi.example.com"),
+                ],
+                true,
+            ),
+            (
+                &[
+                    ("origin", "https://evil.example"),
+                    ("host", "127.0.0.1:7878"),
+                ],
+                false,
+            ),
+            (&[("origin", "null"), ("host", "127.0.0.1:7878")], false),
+            (&[("origin", "http://127.0.0.1:7878")], false),
+        ];
+        for (pairs, want) in cases {
+            assert_eq!(same_origin(&headers(pairs)), *want, "{pairs:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_resend_returns_to_the_page_which_shows_the_outcome() {
+        let status = status();
+        status.history().push(failed_notification());
+        let addr = start_with(status.clone()).await;
+        let client = reqwest::Client::builder()
+            .tls_backend_preconfigured(crate::tls::client_config().unwrap())
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+
+        let response = client
+            .post(format!("http://{addr}/resend/1"))
+            .header("sec-fetch-site", "same-origin")
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(response.status().as_u16(), 303);
+        assert_eq!(response.headers()["location"], "/");
+        // The app has no mailboxes, so the resend fails and says why
+        for _ in 0..50 {
+            if status.history().recent()[0].resend != Resend::Running {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(
+            matches!(
+                &status.history().recent()[0].resend,
+                Resend::Done { error: Some(e), .. } if e.contains("no longer configured")
+            ),
+            "{:?}",
+            status.history().recent()[0].resend
+        );
+    }
+
+    /// IMAP without TLS, for a local test server.
+    struct PlainConnector;
+
+    impl Connector for PlainConnector {
+        type Stream = tokio::net::TcpStream;
+        async fn connect(&self, host: &str, port: u16) -> std::io::Result<Self::Stream> {
+            tokio::net::TcpStream::connect((host, port)).await
+        }
+    }
+
+    #[tokio::test]
+    async fn a_resend_goes_on_when_the_client_goes_away() {
+        // A mailbox that accepts the connection but never greets: the resend
+        // waits for the command timeout while the client gives up.
+        let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = silent.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((socket, _)) = silent.accept().await {
+                held.push(socket);
+            }
+        });
+        let status = Arc::new(Status::new(&[], 10));
+        status.history().push(failed_notification());
+        let config = Config::from_toml_str("", |_| None).unwrap();
+        let app = Arc::new(App {
+            resender: Resender::new(
+                vec![Mailbox {
+                    name: "alerts".into(),
+                    host: "127.0.0.1".into(),
+                    port,
+                    ..mailbox("alerts")
+                }],
+                Arc::new(PlainConnector),
+                Arc::new(Dispatcher::new(
+                    &config,
+                    Sender::new(RetryPolicy { delays: vec![] }).unwrap(),
+                )),
+                status.history().clone(),
+                Duration::from_millis(300),
+            ),
+            status: status.clone(),
+        });
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(serve(listener, app));
+
+        let response = client()
+            .post(format!("http://{addr}/resend/1"))
+            .timeout(Duration::from_millis(100))
+            .send()
+            .await;
+        // Answered at once, without waiting for the mailbox
+        let response = response.unwrap();
+        assert_eq!(
+            response.status().as_u16(),
+            200,
+            "followed the redirect to the page"
+        );
+        drop(response);
+        assert_eq!(status.history().recent()[0].resend, Resend::Running);
+
+        for _ in 0..50 {
+            if status.history().recent()[0].resend != Resend::Running {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(
+            matches!(
+                &status.history().recent()[0].resend,
+                Resend::Done { error: Some(e), .. } if e.contains("greeting timed out")
+            ),
+            "{:?}",
+            status.history().recent()[0].resend
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cross_site_resend_is_refused() {
+        let status = status();
+        status.history().push(failed_notification());
+        let addr = start_with(status.clone()).await;
+
+        let response = client()
+            .post(format!("http://{addr}/resend/1"))
+            .header("sec-fetch-site", "cross-site")
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(response.status().as_u16(), 403);
+        assert_eq!(status.history().recent()[0].resend, Resend::Never);
     }
 
     #[test]
@@ -549,7 +910,7 @@ mod tests {
     async fn healthcheck_reaches_a_listener_on_the_unspecified_address() {
         let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        tokio::spawn(serve(listener, status()));
+        tokio::spawn(serve(listener, app(status())));
         healthcheck(SocketAddr::from(([0, 0, 0, 0], port)), HEALTHCHECK_TIMEOUT)
             .await
             .unwrap();

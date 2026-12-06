@@ -147,6 +147,10 @@ pub enum WatchError {
     NoUidValidity,
     #[error("cannot save the state: {0}")]
     State(io::Error),
+    #[error("the folder's UIDVALIDITY changed, so the message cannot be found by its UID")]
+    UidValidityChanged,
+    #[error("message UID {0} is no longer in the folder")]
+    Gone(u32),
 }
 
 /// An IMAP error for people: for NO/BAD answers only the server's text.
@@ -287,6 +291,81 @@ pub async fn probe<C: Connector>(
     })
 }
 
+/// Fetches message `uid` once more in a session of its own, hands it to
+/// `handler` and carries out the delete action the handler returns: a resend
+/// from the web UI. Fails when the folder's UIDVALIDITY is no longer
+/// `uid_validity` or the message is gone.
+pub async fn refetch<C: Connector, H: Handler>(
+    mailbox: &Mailbox,
+    connector: &C,
+    handler: &H,
+    uid_validity: u32,
+    uid: u32,
+    timeout: Duration,
+) -> Result<(), WatchError> {
+    let mut session = open(mailbox, connector, timeout).await?;
+    let result = refetch_in(&mut session, mailbox, handler, uid_validity, uid, timeout).await;
+    let _ = tokio::time::timeout(timeout, session.logout()).await;
+    result
+}
+
+async fn refetch_in<T, H: Handler>(
+    session: &mut Session<T>,
+    mailbox: &Mailbox,
+    handler: &H,
+    uid_validity: u32,
+    uid: u32,
+    t: Duration,
+) -> Result<(), WatchError>
+where
+    T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
+{
+    let (_, support) = capabilities(session, t).await?;
+    let info = command("SELECT", t, session.select(&mailbox.folder)).await?;
+    if info.uid_validity != Some(uid_validity) {
+        return Err(WatchError::UidValidityChanged);
+    }
+    let raw = fetch_raw(session, uid, t)
+        .await?
+        .ok_or(WatchError::Gone(uid))?;
+    let message = Incoming {
+        mailbox: mailbox.name.clone(),
+        uid_validity,
+        uid,
+        raw,
+    };
+    if let Some(action) = handler.handle(message).await {
+        delete(session, mailbox, &support, uid, action, t).await?;
+    }
+    Ok(())
+}
+
+/// The raw message `uid` (at most [`MAX_FETCH_BYTES`]), without setting
+/// `\Seen`; `None` when it is not in the folder.
+async fn fetch_raw<T>(
+    session: &mut Session<T>,
+    uid: u32,
+    t: Duration,
+) -> Result<Option<Vec<u8>>, WatchError>
+where
+    T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
+{
+    let items = format!("(UID BODY.PEEK[]<0.{MAX_FETCH_BYTES}>)");
+    let fetched: Vec<_> = command("UID FETCH", t, async {
+        session
+            .uid_fetch(uid.to_string(), &items)
+            .await?
+            .try_collect()
+            .await
+    })
+    .await?;
+    Ok(fetched
+        .iter()
+        .find(|f| f.uid == Some(uid))
+        .and_then(|f| f.body())
+        .map(<[u8]>::to_vec))
+}
+
 /// One connection: connect, log in, select, then fetch and IDLE until an error.
 async fn session<C: Connector, H: Handler, S: StateStore>(
     mailbox: &Mailbox,
@@ -394,22 +473,7 @@ where
     uids.sort_unstable();
 
     for uid in uids {
-        let items = format!("(UID BODY.PEEK[]<0.{MAX_FETCH_BYTES}>)");
-        let fetched: Vec<_> = command("UID FETCH", t, async {
-            session
-                .uid_fetch(uid.to_string(), &items)
-                .await?
-                .try_collect()
-                .await
-        })
-        .await?;
-        let raw = fetched
-            .iter()
-            .find(|f| f.uid == Some(uid))
-            .and_then(|f| f.body())
-            .map(<[u8]>::to_vec);
-
-        let action = match raw {
+        let action = match fetch_raw(session, uid, t).await? {
             Some(raw) => {
                 let message = Incoming {
                     mailbox: mailbox.name.clone(),
@@ -1196,5 +1260,130 @@ mod tests {
             ["\"Wordfence: broken hook\"", "\"Wordfence: alert\""]
         );
         task.abort();
+    }
+
+    /// A resender for `m` whose webhook notifier "hook" answers 200, and a
+    /// history holding one notification of UID 1 that failed on "hook".
+    async fn resend_setup(
+        m: &Mailbox,
+        uid_validity: u32,
+    ) -> (
+        crate::resend::Resender<PlainConnector>,
+        Arc<crate::status::History>,
+        wiremock::MockServer,
+    ) {
+        use crate::config::Config;
+        use crate::dispatch::Dispatcher;
+        use crate::notify::{RetryPolicy, Sender};
+        use crate::status::{History, Notification, NotifierResult, Resend};
+        use wiremock::matchers::method;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let hook = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200))
+            .mount(&hook)
+            .await;
+        let config = Config::from_toml_str(
+            &format!(
+                "[[notifier]]\nname = \"hook\"\ntype = \"webhook\"\nurl = \"{}/hook\"\n",
+                hook.uri()
+            ),
+            |_| None,
+        )
+        .unwrap();
+        let dispatcher = Dispatcher::new(
+            &config,
+            Sender::new(RetryPolicy { delays: vec![] }).unwrap(),
+        );
+        let history = Arc::new(History::new(10));
+        history.push(Notification {
+            id: 0,
+            at: std::time::SystemTime::now(),
+            mailbox: m.name.clone(),
+            uid_validity,
+            uid: 1,
+            from: "alert@example.com".into(),
+            subject: "Wordfence: alert".into(),
+            results: vec![NotifierResult {
+                notifier: "hook".into(),
+                rule: "wordfence".into(),
+                error: Some("HTTP 500".into()),
+            }],
+            delete: Some(DeleteAction::Trash),
+            resend: Resend::Never,
+        });
+        let resender = crate::resend::Resender::new(
+            vec![m.clone()],
+            Arc::new(PlainConnector),
+            Arc::new(dispatcher),
+            history.clone(),
+            Duration::from_secs(10),
+        );
+        (resender, history, hook)
+    }
+
+    fn resend_outcome(history: &crate::status::History) -> crate::status::Resend {
+        history.recent()[0].resend.clone()
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn resend_delivers_to_the_failed_notifier_then_deletes() {
+        let m = mailbox();
+        append(&m, "Wordfence: alert").await;
+        let (resender, history, hook) = resend_setup(&m, uid_validity(&m).await).await;
+
+        resender.resend(1).await.unwrap();
+
+        let n = &history.recent()[0];
+        assert!(n.delivered(), "{n:?}");
+        assert!(
+            matches!(
+                resend_outcome(&history),
+                crate::status::Resend::Done { error: None, .. }
+            ),
+            "{:?}",
+            n.resend
+        );
+        let sent = hook.received_requests().await.unwrap();
+        assert_eq!(sent.len(), 1);
+        let body: serde_json::Value = serde_json::from_slice(&sent[0].body).unwrap();
+        assert_eq!(body["title"], "Wordfence: alert");
+        assert_eq!(body["rule"], "wordfence");
+        assert_eq!(subjects_in(&m, "Trash").await, ["Wordfence: alert"]);
+        assert!(subjects_in(&m, "INBOX").await.is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn resend_reports_a_message_that_is_gone() {
+        let m = mailbox();
+        let (resender, history, hook) = resend_setup(&m, uid_validity(&m).await).await;
+
+        resender.resend(1).await.unwrap();
+
+        let crate::status::Resend::Done { error: Some(e), .. } = resend_outcome(&history) else {
+            panic!("expected a failed resend: {:?}", resend_outcome(&history));
+        };
+        assert_eq!(e, "message UID 1 is no longer in the folder");
+        assert!(hook.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn resend_refuses_a_uid_from_another_uidvalidity() {
+        let m = mailbox();
+        append(&m, "Wordfence: alert").await;
+        let (resender, history, hook) = resend_setup(&m, uid_validity(&m).await + 1).await;
+
+        resender.resend(1).await.unwrap();
+
+        let crate::status::Resend::Done { error: Some(e), .. } = resend_outcome(&history) else {
+            panic!("expected a failed resend: {:?}", resend_outcome(&history));
+        };
+        assert!(e.contains("UIDVALIDITY changed"), "{e}");
+        assert!(hook.received_requests().await.unwrap().is_empty());
+        assert_eq!(subjects_in(&m, "INBOX").await, ["Wordfence: alert"]);
     }
 }
