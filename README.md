@@ -48,10 +48,10 @@ All components read the same configuration model — see [docs/config.md](docs/c
 Get a static Linux binary (x86_64 or aarch64) from [GitHub Releases](https://github.com/otaqq/noroshi/releases); each archive also holds the systemd unit and the example configuration. Check it against `SHA256SUMS`:
 
 ```bash
-v=noroshi-v0.1.0 t=x86_64-unknown-linux-musl   # or aarch64-unknown-linux-musl
-curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/$v-$t.tar.gz
+v=v0.1.0 t=x86_64-unknown-linux-musl   # or aarch64-unknown-linux-musl
+curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/noroshi-$v-$t.tar.gz
 curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/SHA256SUMS
-sha256sum --ignore-missing -c SHA256SUMS && tar -xzf $v-$t.tar.gz && cd $v-$t
+sha256sum --ignore-missing -c SHA256SUMS && tar -xzf noroshi-$v-$t.tar.gz && cd noroshi-$v-$t
 ```
 
 The container image is `ghcr.io/otaqq/noroshi` (linux/amd64 and linux/arm64). To build from source instead: `cargo build --release -p noroshi` (the binary lands in `target/release/noroshi`), or `docker build -f crates/noroshi/Dockerfile -t ghcr.io/otaqq/noroshi:0.1 .` from the repository root.

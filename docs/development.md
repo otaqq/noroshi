@@ -57,11 +57,11 @@ One of them runs the whole path `noroshi run` wires up (watch, rules, a webhook 
 
 ## Release tags
 
-Each component is versioned and released independently, with a prefixed tag:
+Each component is versioned and released independently. The Rust watcher, the main component, takes plain version tags; the others take a prefix:
 
 | Component | Tag | Publishes to |
 |---|---|---|
-| `noroshi` | `noroshi-v0.1.0` | GitHub Releases, ghcr.io |
+| `noroshi` | `v0.1.0` | GitHub Releases, ghcr.io |
 | `@noroshi/core` | `core-v0.1.0` | npm |
 | `noroshi-emdash` | `emdash-v0.1.0` | npm |
 | `noroshi-wp` | `wp-v0.1.0` | GitHub Releases; WordPress.org plugin SVN (deploying only `wp/noroshi/`) |
@@ -69,14 +69,14 @@ Each component is versioned and released independently, with a prefixed tag:
 ### Releasing `noroshi`
 
 1. Set `version` in `crates/noroshi/Cargo.toml`, update the version in the README's download example and the image tag in the Compose example, and commit.
-2. Push a tag `noroshi-vX.Y.Z` (or `noroshi-vX.Y.Z-rc.N` for a pre-release). `.github/workflows/release.yml` then, on GitHub only:
+2. Push a tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a pre-release). `.github/workflows/release.yml` then, on GitHub only:
    - checks that the tag matches `Cargo.toml`;
    - per architecture, on a native runner (x86_64, aarch64): builds the `builder` stage of `crates/noroshi/Dockerfile`, runs the tests in it, and takes the static musl binary out of it; the archive holds the binary, `LICENSE`, `NOTICE`, the README, the systemd unit and the example configuration;
    - builds the `release` stage for linux/amd64 and linux/arm64 from those same binaries (no emulation) and pushes `ghcr.io/otaqq/noroshi` as `X.Y.Z`, `X.Y` and `latest`, with provenance and SBOM; a pre-release gets only its own version;
    - creates the GitHub Release with the archives and `SHA256SUMS`, marked as a pre-release for `-rc` and similar.
 3. The first time, make the `noroshi` package public in the GitHub package settings (ghcr.io packages start private).
 
-The tag pattern `noroshi-v*.*.*` keeps the other components' tags from starting this release.
+The tag pattern `v*.*.*` matches only tags that start with `v`, so the other components' prefixed tags (`wp-v…`, `core-v…`, `emdash-v…`) do not start this release. Archives are named `noroshi-vX.Y.Z-<target>.tar.gz`.
 
 ### CI
 
