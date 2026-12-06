@@ -45,10 +45,13 @@ All components read the same configuration model — see [docs/config.md](docs/c
 
 ## Running the watcher
 
-Get the binary from [GitHub Releases](https://github.com/otaqq/noroshi/releases) (Linux x86_64/aarch64 as static binaries, macOS, Windows), or with the installer, which puts it in `~/.cargo/bin`:
+Get a static Linux binary (x86_64 or aarch64) from [GitHub Releases](https://github.com/otaqq/noroshi/releases); each archive also holds the systemd unit and the example configuration. Check it against `SHA256SUMS`:
 
 ```bash
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/otaqq/noroshi/releases/download/noroshi-v0.1.0/noroshi-installer.sh | sh
+v=noroshi-v0.1.0 t=x86_64-unknown-linux-musl   # or aarch64-unknown-linux-musl
+curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/$v-$t.tar.gz
+curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS && tar -xzf $v-$t.tar.gz && cd $v-$t
 ```
 
 The container image is `ghcr.io/otaqq/noroshi` (linux/amd64 and linux/arm64). To build from source instead: `cargo build --release -p noroshi` (the binary lands in `target/release/noroshi`), or `docker build -f crates/noroshi/Dockerfile -t ghcr.io/otaqq/noroshi:0.1 .` from the repository root.
@@ -64,7 +67,7 @@ sudo install -m 755 noroshi /usr/local/bin/noroshi
 sudo install -d /etc/noroshi
 sudo install -m 644 config.toml /etc/noroshi/config.toml
 sudo install -m 600 noroshi.env /etc/noroshi/noroshi.env
-sudo install -m 644 crates/noroshi/deploy/systemd/noroshi.service /etc/systemd/system/noroshi.service
+sudo install -m 644 noroshi.service /etc/systemd/system/noroshi.service
 sudo systemctl daemon-reload
 sudo systemd-run --quiet --pipe --wait --collect -p DynamicUser=yes -p StateDirectory=noroshi \
   -p EnvironmentFile=/etc/noroshi/noroshi.env -E NOROSHI_CONFIG=/etc/noroshi/config.toml /usr/local/bin/noroshi check
@@ -81,7 +84,7 @@ cd crates/noroshi/deploy/compose
 cp ../config.example.toml config.toml   # then edit
 cp .env.example .env                    # then fill in
 docker compose up -d
-docker compose exec noroshi /noroshi check
+docker compose exec noroshi /usr/local/bin/noroshi check
 docker compose logs -f
 ```
 

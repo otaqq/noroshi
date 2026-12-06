@@ -1,0 +1,100 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  # The watcher against a real IMAP server: Dovecot with IDLE, MOVE, UIDPLUS and a SPECIAL-USE \Trash folder
+  imap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Dovecot
+        run: |
+          docker run -d --name dovecot -e USER_PASSWORD=pw -p 127.0.0.1:3143:31143 \
+            -v "$PWD/crates/noroshi/dev/dovecot/noroshi-test.conf:/etc/dovecot/conf.d/noroshi-test.conf:ro" \
+            dovecot/dovecot:2.4.5
+          for _ in $(seq 30); do
+            (exec 3<>/dev/tcp/127.0.0.1/3143) 2>/dev/null && break
+            sleep 1
+          done
+      - run: cargo test -p noroshi --locked "watch::" -- --ignored --skip tls_connector
+      - if: failure()
+        run: docker logs dovecot
+
+  # The image: it starts, keeps retrying a mailbox that refuses connections, and stops cleanly on SIGTERM
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f crates/noroshi/Dockerfile --target production -t noroshi:ci .
+      - run: docker run --rm noroshi:ci --version
+      - name: Runs, stops on SIGTERM
+        run: |
+          printf '[[mailbox]]\nname = "ci"\nhost = "127.0.0.1"\nport = 9\nusername = "ci"\npassword = "ci"\n' \
+            > "$RUNNER_TEMP/config.toml"
+          chmod 644 "$RUNNER_TEMP/config.toml"
+          docker run --rm -v "$RUNNER_TEMP/config.toml:/etc/noroshi/config.toml:ro" noroshi:ci check --no-connect
+          docker run -d --name noroshi --read-only -v "$RUNNER_TEMP/config.toml:/etc/noroshi/config.toml:ro" noroshi:ci
+          for _ in $(seq 30); do
+            docker logs noroshi 2>&1 | grep -q "IMAP session ended" && break
+            sleep 1
+          done
+          docker logs noroshi
+          test "$(docker inspect -f '{{.State.Running}}' noroshi)" = true
+          docker stop noroshi
+          test "$(docker inspect -f '{{.State.ExitCode}}' noroshi)" = 0
+          docker logs noroshi 2>&1 | grep -q "shutting down"
+
+  # Native arm64: tests and the image. GitHub only. Some other CI services hand the job to a runner first and evaluate
+  # its `if` there, so outside GitHub it asks for a common label: an arm64 label no runner has would keep the run
+  # waiting forever.
+  arm64:
+    if: github.server_url == 'https://github.com'
+    runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - run: cargo test --workspace --locked
+      - run: docker build -f crates/noroshi/Dockerfile --target production -t noroshi:ci .
+      - run: docker run --rm noroshi:ci --version

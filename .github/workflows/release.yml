@@ -1,0 +1,114 @@
+name: release
+
+# On a tag noroshi-v1.2.3 (or noroshi-v1.2.3-rc.1): static musl binaries for x86_64 and aarch64, a multi-arch image on
+# ghcr.io holding the same binaries, and a GitHub Release with the archives and SHA256SUMS. GitHub only.
+on:
+  push:
+    tags: ["noroshi-v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  binaries:
+    if: github.server_url == 'https://github.com'
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-latest, arch: amd64, triple: x86_64-unknown-linux-musl }
+          - { runner: ubuntu-24.04-arm, arch: arm64, triple: aarch64-unknown-linux-musl }
+    # Outside GitHub the job may be skipped by its `if` only once a runner has taken it: ask for a common label there
+    runs-on: ${{ github.server_url == 'https://github.com' && matrix.runner || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag matches the version in Cargo.toml
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/noroshi/Cargo.toml | head -n 1)
+          test "noroshi-v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, Cargo.toml $v" >&2; exit 1; }
+      # The same Alpine stage that builds the production image: tests, then the static release binary
+      - run: docker build -f crates/noroshi/Dockerfile --target builder -t noroshi:builder .
+      - run: docker run --rm noroshi:builder cargo test --workspace --locked
+      - name: Binaries and archive
+        run: |
+          mkdir -p bin/${{ matrix.arch }}
+          id=$(docker create noroshi:builder)
+          docker cp "$id:/usr/local/bin/noroshi" bin/${{ matrix.arch }}/noroshi
+          docker rm "$id"
+          file bin/${{ matrix.arch }}/noroshi
+          bin/${{ matrix.arch }}/noroshi --version
+          n=${GITHUB_REF_NAME}-${{ matrix.triple }}
+          mkdir "$n"
+          cp bin/${{ matrix.arch }}/noroshi LICENSE NOTICE README.md \
+            crates/noroshi/deploy/systemd/noroshi.service crates/noroshi/deploy/config.example.toml "$n/"
+          tar -czf "$n.tar.gz" "$n"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binaries-${{ matrix.arch }}
+          path: |
+            bin/
+            noroshi-v*.tar.gz
+          if-no-files-found: error
+
+  image:
+    if: github.server_url == 'https://github.com'
+    needs: binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+      - id: version
+        run: echo "version=${GITHUB_REF_NAME#noroshi-v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          # 1.2 and latest follow releases only; a pre-release gets only its own version
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.version.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.version.outputs.version }}
+            type=raw,value=latest,enable=${{ !contains(steps.version.outputs.version, '-') }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: crates/noroshi/Dockerfile
+          target: release
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+
+  release:
+    if: github.server_url == 'https://github.com'
+    needs: [binaries, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sha256sum noroshi-v*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          pre=; case "${GITHUB_REF_NAME#noroshi-v}" in *-*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --generate-notes $pre \
+            noroshi-v*.tar.gz SHA256SUMS

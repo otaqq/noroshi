@@ -84,8 +84,8 @@ Static sites (Hugo, Jekyll, Astro static output) have no server-side runtime at 
 | TLS | `rustls` with the `ring` provider (no OpenSSL, no aws-lc) | Enables fully static musl builds without a C toolchain for crypto; no system library dependency. Roots from `webpki-roots`. |
 | HTTP | `reqwest` with `rustls` | Webhook delivery. |
 | Config | `serde` + `toml` | Matches the shared spec. |
-| Distribution | `dist` (formerly cargo-dist) on GitHub Actions | Builds Linux x86_64/aarch64 (static musl), macOS, Windows; publishes GitHub Releases, installer scripts, optional Homebrew. |
-| Container | `scratch`/distroless image with the static binary | No shell or libc needed. CA roots come from `webpki-roots`, so the image needs no certificate bundle. |
+| Distribution | GitHub Actions: static musl binaries for Linux x86_64/aarch64 built in the image's Alpine stage on native runners | The archives and the multi-arch image hold the same binaries. The watcher runs on servers, so Linux only; other platforms build from source. |
+| Container | `scratch` image with the static binary | No shell or libc needed. CA roots come from `webpki-roots`, so the image needs no certificate bundle. |
 | Mail parsing | `mail-parser` with `full_encoding` | MIME, encoded-words and legacy charsets such as ISO-2022-JP and Shift_JIS; never fails on malformed input. |
 | Web UI | `axum`, assets embedded in the binary | No separate frontend build to deploy. |
 

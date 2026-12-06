@@ -3,3 +3,4 @@ node_modules/
 /tmp/
 /crates/noroshi/deploy/compose/.env
 /crates/noroshi/deploy/compose/config.toml
+/out/
