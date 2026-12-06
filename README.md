@@ -93,6 +93,20 @@ docker compose logs -f
 
 The image holds only the static binary (no shell) and runs as UID 65532; the state is kept in the `state` volume. A container health check comes with the web UI in v0.2. After editing `config/config.toml`, `docker compose kill -s HUP noroshi` reloads it (a changed `.env` needs `docker compose up -d`). The directory is mounted rather than the file because editors replace the file on save, and a single-file mount keeps showing the old one.
 
+### Kubernetes (Helm)
+
+The chart is published with the watcher from v0.2 on (until then, install it from `crates/noroshi/deploy/helm` in a clone). Write the configuration without `[state]` and `[web]`, which the chart sets, and put the secrets in a Secret:
+
+```bash
+kubectl create secret generic noroshi-secrets \
+  --from-literal=NOROSHI_ALERTS_PASSWORD='…' --from-literal=NOROSHI_SLACK_URL='…'
+helm install noroshi oci://ghcr.io/otaqq/charts/noroshi --version 0.2.0 \
+  --set-file config=config.toml --set envFromSecret=noroshi-secrets
+kubectl port-forward deploy/noroshi 7878   # the status page: http://localhost:7878/
+```
+
+It runs one Pod (`Recreate`), keeps the state on a small PVC, restarts the Pod when the configuration changes, and checks it with `noroshi healthcheck`. See `values.yaml` for the rest.
+
 ### Footprint
 
 The release profile in `Cargo.toml` favours size (`opt-level = "s"`, LTO, one codegen unit, stripped). Measured with Rust 1.99 on x86_64 Linux with 8 CPUs, watching a Gmail inbox over IMAP IDLE, 20 seconds after start (`VmRSS` in `/proc/<pid>/status`):

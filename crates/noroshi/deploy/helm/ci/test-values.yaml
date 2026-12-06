@@ -1,0 +1,34 @@
+# Values for `helm lint` / `helm template` in CI: every optional part on
+config: |
+  [[mailbox]]
+  name = "alerts"
+  host = "imap.example.com"
+  username = "alerts@example.com"
+  password_env = "NOROSHI_ALERTS_PASSWORD"
+
+  [[mailbox]]
+  name = "billing"
+  host = "imap.example.com"
+  port = 993
+  username = "billing@example.com"
+  password_env = "NOROSHI_BILLING_PASSWORD"
+  folder = "Alerts"
+
+  [[notifier]]
+  name = "ops-slack"
+  type = "slack"
+  url_env = "NOROSHI_SLACK_URL"
+
+  [[rule]]
+  name = "wordfence"
+  subject = "Wordfence"
+  notify = ["ops-slack"]
+  delete = "trash"
+web:
+  history: 50
+envFromSecret: noroshi-secrets
+extraEnv:
+  - name: NOROSHI_LOG
+    value: debug
+persistence:
+  existingClaim: noroshi-state

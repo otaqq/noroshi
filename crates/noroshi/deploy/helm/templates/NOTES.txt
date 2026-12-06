@@ -1,0 +1,14 @@
+noroshi {{ .Values.image.tag | default .Chart.AppVersion }} runs as one Pod; its log lists the mailboxes it watches.
+
+The status page listens on loopback in the Pod and has no login:
+
+  kubectl -n {{ .Release.Namespace }} port-forward deploy/{{ include "noroshi.fullname" . }} {{ .Values.web.port }}
+  open http://localhost:{{ .Values.web.port }}/
+{{- if not .Values.envFromSecret }}
+
+Note: envFromSecret is empty; every *_env name in the configuration must come from extraEnv.
+{{- end }}
+{{- if not .Values.persistence.enabled }}
+
+Note: persistence is off; after a restart only mail that arrives later is notified.
+{{- end }}

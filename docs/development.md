@@ -21,7 +21,7 @@ noroshi/
 ├── Cargo.toml            # Rust workspace
 ├── crates/noroshi/       # IMAP watcher (binary and library crate)
 │   ├── Dockerfile        #   container image (static musl binary on scratch); build context is the repository root
-│   ├── deploy/           #   systemd unit, Docker Compose example, example config
+│   ├── deploy/           #   systemd unit, Docker Compose example, Helm chart, example config
 │   └── dev/              #   files for local development (IMAP test server config)
 ├── packages/core/        # @noroshi/core (TypeScript library)
 ├── packages/emdash/      # noroshi-emdash (EmDash plugin)
@@ -68,19 +68,20 @@ Each component is versioned and released independently. The Rust watcher, the ma
 
 ### Releasing `noroshi`
 
-1. Set `version` in `crates/noroshi/Cargo.toml`, update the version in the README's download example and the image tag in the Compose example, and commit.
+1. Set `version` in `crates/noroshi/Cargo.toml` and both `version` and `appVersion` in `crates/noroshi/deploy/helm/Chart.yaml`, update the version in the README's download example and the image tag in the Compose example, and commit.
 2. Push a tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a pre-release). `.github/workflows/release.yml` then, on GitHub only:
    - checks that the tag matches `Cargo.toml`;
    - per architecture, on a native runner (x86_64, aarch64): builds the `builder` stage of `crates/noroshi/Dockerfile`, runs the tests in it, and takes the static musl binary out of it; the archive holds the binary, `LICENSE`, `NOTICE`, the README, the systemd unit and the example configuration;
    - builds the `release` stage for linux/amd64 and linux/arm64 from those same binaries (no emulation) and pushes `ghcr.io/otaqq/noroshi` as `X.Y.Z`, `X.Y` and `latest`, with provenance and SBOM; a pre-release gets only its own version;
+   - packages the Helm chart and pushes it to `oci://ghcr.io/otaqq/charts/noroshi` with the same version;
    - creates the GitHub Release with the archives and `SHA256SUMS`, marked as a pre-release for `-rc` and similar.
-3. The first time, make the `noroshi` package public in the GitHub package settings (ghcr.io packages start private).
+3. The first time, check that the `noroshi` and `charts/noroshi` packages are public in the GitHub package settings.
 
 The tag pattern `v*.*.*` matches only tags that start with `v`, so the other components' prefixed tags (`wp-v…`, `core-v…`, `emdash-v…`) do not start this release. Archives are named `noroshi-vX.Y.Z-<target>.tar.gz`.
 
 ### CI
 
-- `ci.yml` (push to `main`, pull requests, by hand): format, clippy and tests; the IMAP tests against Dovecot; the image (starts, keeps retrying a mailbox that refuses connections, stops with status 0 on SIGTERM); tests and the image on native arm64 (GitHub only).
+- `ci.yml` (push to `main`, pull requests, by hand): format, clippy and tests; the IMAP tests against Dovecot; the image (starts, keeps retrying a mailbox that refuses connections, answers its health check, stops with status 0 on SIGTERM); the Helm chart (versions match `Cargo.toml`, lint, rendered manifests checked with kubeconform, installed on a kind cluster with the image just built and the health check run in the Pod); tests and the image on native arm64 (GitHub only).
 - `security.yml` (push to `main`, pull requests, Mondays, by hand): Trivy on the image and the repository and `cargo audit` on `Cargo.lock`. On GitHub the results go to code scanning; elsewhere they are reported as an issue.
 
 ## Conventions

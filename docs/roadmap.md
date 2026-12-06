@@ -37,7 +37,7 @@
 3. ~~Recent notifications on the status page (`web.history` entries in memory)~~ (done).
 4. ~~Resend a failed notification~~ (done).
 5. ~~Config reload on `SIGHUP`~~ (done).
-6. Helm chart.
+6. ~~Helm chart~~ (done; published with the next release).
 7. Try Teams, Google Chat and Telegram against the real services.
 8. Release `v0.2.0`: the Compose example gets `[web]` and a health check (`noroshi healthcheck`) with the `0.2` image.
 

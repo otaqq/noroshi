@@ -80,6 +80,47 @@ jobs:
           test "$(docker inspect -f '{{.State.ExitCode}}' noroshi)" = 0
           docker logs noroshi 2>&1 | grep -q "shutting down"
 
+  # The Helm chart: the versions match Cargo.toml, lint and render with every optional part on (ci/test-values.yaml)
+  # against the Kubernetes schemas, then install it with the image just built on a throwaway kind cluster and run the
+  # health check in the Pod
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v4
+      - name: kubeconform
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
+            | tar -xz -C "$HOME/.local/bin" kubeconform
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Versions match
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/noroshi/Cargo.toml | head -n 1)
+          grep -qx "version: $v" crates/noroshi/deploy/helm/Chart.yaml
+          grep -qx "appVersion: \"$v\"" crates/noroshi/deploy/helm/Chart.yaml
+      - run: helm lint crates/noroshi/deploy/helm -f crates/noroshi/deploy/helm/ci/test-values.yaml --strict
+      - run: helm template t crates/noroshi/deploy/helm -f crates/noroshi/deploy/helm/ci/test-values.yaml | kubeconform -strict -summary
+      - name: A config without a mailbox is refused
+        run: "! helm template t crates/noroshi/deploy/helm"
+      - run: docker build -f crates/noroshi/Dockerfile --target production -t noroshi:ci .
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: noroshi
+      - name: Install on kind
+        run: |
+          kind load docker-image noroshi:ci --name noroshi
+          printf '[[mailbox]]\nname = "ci"\nhost = "127.0.0.1"\nport = 9\nusername = "ci"\npassword = "ci"\n' \
+            > "$RUNNER_TEMP/config.toml"
+          helm install noroshi crates/noroshi/deploy/helm --wait --timeout 3m --set-file config="$RUNNER_TEMP/config.toml" \
+            --set image.repository=noroshi --set image.tag=ci --set image.pullPolicy=Never
+          kubectl get pods,pvc -o wide
+          kubectl exec deploy/noroshi -- /usr/local/bin/noroshi healthcheck
+          kubectl logs deploy/noroshi
+          kubectl logs deploy/noroshi | grep -q "web listener started"
+      - if: failure()
+        run: kubectl describe pods || true
+
   # Native arm64: tests and the image. GitHub only. Some other CI services hand the job to a runner first and evaluate
   # its `if` there, so outside GitHub it asks for a common label: an arm64 label no runner has would keep the run
   # waiting forever.

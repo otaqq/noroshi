@@ -1,0 +1,93 @@
+# noroshi runs as one Pod on purpose: two watchers would send every alert twice. The chart has no replica count and
+# updates with the Recreate strategy, so the old Pod stops before the new one starts.
+
+image:
+  repository: ghcr.io/otaqq/noroshi
+  # Default: the chart's appVersion
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# The configuration file (docs/config.md), as TOML. [state] and [web] are added by the chart; do not write them here.
+# Secrets are not written here either: name an environment variable (password_env, url_env, token_env) and provide
+# it from envFromSecret. A change restarts the Pod.
+config: ""
+#  [[mailbox]]
+#  name = "alerts"
+#  host = "imap.gmail.com"
+#  username = "alerts@example.com"
+#  password_env = "NOROSHI_ALERTS_PASSWORD"
+#
+#  [[notifier]]
+#  name = "ops-slack"
+#  type = "slack"
+#  url_env = "NOROSHI_SLACK_URL"
+#
+#  [[rule]]
+#  name = "wordfence"
+#  subject = "Wordfence"
+#  notify = ["ops-slack"]
+
+# The status page listens on loopback in the Pod: reach it with kubectl port-forward (see NOTES). It has no login.
+web:
+  port: 7878
+  # Recent notifications kept in memory
+  history: 200
+
+# An existing Secret whose keys become environment variables: the *_env names in config.
+envFromSecret: ""
+
+# More environment variables, such as NOROSHI_LOG
+extraEnv: []
+
+# The state directory (/var/lib/noroshi): the last processed UID per mailbox. Without persistence, a restart starts
+# from new mail, so mail that arrived while the Pod was down is not notified.
+persistence:
+  enabled: true
+  existingClaim: ""
+  # "" uses the cluster's default StorageClass
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 64Mi
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    memory: 128Mi
+
+podSecurityContext:
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+terminationGracePeriodSeconds: 30
+
+# noroshi healthcheck asks the status page's /healthz over loopback (the image has no shell or curl)
+livenessProbe:
+  exec:
+    command: ["/usr/local/bin/noroshi", "healthcheck"]
+  periodSeconds: 30
+  timeoutSeconds: 10
+  failureThreshold: 3
+
+podAnnotations: {}
+podLabels: {}
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}

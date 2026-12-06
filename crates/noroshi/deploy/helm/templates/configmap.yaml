@@ -1,0 +1,15 @@
+{{- if not (regexMatch "(?m)^\\s*\\[\\[mailbox\\]\\]" .Values.config) }}
+{{- fail "config: at least one [[mailbox]] is needed" }}
+{{- end }}
+{{- if regexMatch "(?m)^\\s*\\[(state|web)\\]" .Values.config }}
+{{- fail "config: leave out [state] and [web]; the chart sets them (web.port, web.history, persistence)" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "noroshi.fullname" . }}
+  labels:
+    {{- include "noroshi.labels" . | nindent 4 }}
+data:
+  config.toml: |
+    {{- include "noroshi.config" . | nindent 4 }}
