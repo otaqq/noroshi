@@ -4,7 +4,7 @@
 
 Security plugins, cron jobs, and hosting panels love to send alerts by email — and email is exactly where alerts go to be ignored. noroshi picks those messages up and relays them to Slack, Discord, Microsoft Teams, Google Chat, Telegram, or any webhook, within seconds. (*Noroshi* is Japanese for a signal fire: the beacon lit on a hilltop to warn the next one down the line.)
 
-> **Status:** pre-alpha. The layout and the shared configuration spec are in place; nothing is released yet. See [docs/roadmap.md](docs/roadmap.md).
+> **Status:** early. The IMAP watcher (`noroshi`) works and is released from v0.1; the WordPress plugin and the TypeScript packages are planned. See [docs/roadmap.md](docs/roadmap.md).
 
 ## The family
 
@@ -12,7 +12,7 @@ noroshi is one repository with one configuration model and several front ends, e
 
 | Component | Path | Language | Catches mail by | Status |
 |---|---|---|---|---|
-| `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | in progress |
+| `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | v0.1 |
 | `noroshi-wp` | [wp/noroshi](wp/noroshi) | PHP | Hooking WordPress `wp_mail` | planned |
 | `@noroshi/core` | [packages/core](packages/core) | TypeScript | — (library: call `notify()` yourself, e.g. from Astro) | planned |
 | `noroshi-emdash` | [packages/emdash](packages/emdash) | TypeScript | Hooking EmDash `email:afterSend` | planned |
@@ -45,7 +45,13 @@ All components read the same configuration model — see [docs/config.md](docs/c
 
 ## Running the watcher
 
-Until the first release, build the binary with `cargo build --release -p noroshi` (it lands in `target/release/noroshi`), or build the container image from the repository root (`docker build -f crates/noroshi/Dockerfile -t noroshi .`).
+Get the binary from [GitHub Releases](https://github.com/otaqq/noroshi/releases) (Linux x86_64/aarch64 as static binaries, macOS, Windows), or with the installer, which puts it in `~/.cargo/bin`:
+
+```bash
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/otaqq/noroshi/releases/download/noroshi-v0.1.0/noroshi-installer.sh | sh
+```
+
+The container image is `ghcr.io/otaqq/noroshi` (linux/amd64 and linux/arm64). To build from source instead: `cargo build --release -p noroshi` (the binary lands in `target/release/noroshi`), or `docker build -f crates/noroshi/Dockerfile -t ghcr.io/otaqq/noroshi:0.1 .` from the repository root.
 
 1. Write the configuration, starting from [crates/noroshi/deploy/config.example.toml](crates/noroshi/deploy/config.example.toml); every field is in [docs/config.md](docs/config.md). Keep secrets out of it: use `*_env` fields.
 2. Put the secrets in an environment file, one `NAME=value` per line. Do not add a comment after a value: systemd reads it as part of the value.
@@ -54,7 +60,7 @@ Until the first release, build the binary with `cargo build --release -p noroshi
 ### systemd
 
 ```bash
-sudo install -m 755 target/release/noroshi /usr/local/bin/noroshi
+sudo install -m 755 noroshi /usr/local/bin/noroshi
 sudo install -d /etc/noroshi
 sudo install -m 644 config.toml /etc/noroshi/config.toml
 sudo install -m 600 noroshi.env /etc/noroshi/noroshi.env
@@ -74,7 +80,7 @@ The service runs as a throwaway user (`DynamicUser=yes`) with its state in `/var
 cd crates/noroshi/deploy/compose
 cp ../config.example.toml config.toml   # then edit
 cp .env.example .env                    # then fill in
-docker compose up -d --build
+docker compose up -d
 docker compose exec noroshi /noroshi check
 docker compose logs -f
 ```

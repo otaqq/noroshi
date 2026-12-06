@@ -1,6 +1,7 @@
 [tools]
 rust = "1.99"
 node = "26"
+cargo-dist = "0.34.0"
 
 [tasks.imap-up]
 description = "Start Dovecot for the IMAP tests (IMAP on 127.0.0.1:3143, any user, password pw)"

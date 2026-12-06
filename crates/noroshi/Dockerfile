@@ -11,6 +11,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && mkdir /state
 
 FROM scratch
+LABEL org.opencontainers.image.source=https://github.com/otaqq/noroshi \
+      org.opencontainers.image.description="Forward alert emails from an IMAP mailbox to chat apps" \
+      org.opencontainers.image.licenses=Apache-2.0
 COPY --from=build /noroshi /noroshi
 COPY --from=build --chown=65532:65532 /state /var/lib/noroshi
 USER 65532:65532

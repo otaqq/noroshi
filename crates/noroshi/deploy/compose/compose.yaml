@@ -1,9 +1,6 @@
 services:
   noroshi:
-    build:
-      context: ../../../..
-      dockerfile: crates/noroshi/Dockerfile
-    image: noroshi
+    image: ghcr.io/otaqq/noroshi:0.1
     restart: unless-stopped
     env_file: .env
     volumes:
