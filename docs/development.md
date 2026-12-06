@@ -19,7 +19,7 @@ mise install
 ```
 noroshi/
 ├── Cargo.toml            # Rust workspace
-├── crates/noroshi/       # IMAP watcher (binary)
+├── crates/noroshi/       # IMAP watcher (binary and library crate)
 ├── packages/core/        # @noroshi/core (TypeScript library)
 ├── packages/emdash/      # noroshi-emdash (EmDash plugin)
 ├── wp/noroshi/           # noroshi-wp (WordPress plugin)
@@ -48,6 +48,8 @@ mise run imap-down
 ```
 
 Set `NOROSHI_TEST_IMAP=host:port` to use another server with the same setup.
+
+One of them runs the whole path `noroshi run` wires up (watch, rules, a webhook notifier on a local mock server, delete), so a failed notification is shown to keep the message in the mailbox.
 
 `tls_connector_verifies_a_public_server_with_the_bundled_roots` connects to `imap.gmail.com:993` (greeting only, no login) to check TLS with the bundled roots; it needs network access and is skipped by `test-imap`.
 

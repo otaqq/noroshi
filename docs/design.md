@@ -60,7 +60,7 @@ The tempting failure mode is "a noroshi library for every language and framework
 1. Notifier logic exists in exactly three implementations: Rust (watcher), PHP (WordPress), TypeScript (core). They are kept in lockstep by the shared spec in [config.md](config.md) and [notifiers.md](notifiers.md), and by shared test fixtures (planned).
 2. Every other environment integrates through one of:
    - email (the IMAP watcher), or
-   - the `noroshi send` CLI subcommand (planned), which any language can shell out to.
+   - the `noroshi send` CLI subcommand, which any language can shell out to.
 3. New frameworks get *adapters* (thin glue to an existing implementation), never new notifier code.
 4. The Rust implementation is also published as a library crate, so Rust web frameworks (actix-web, axum, …) use it directly.
 
@@ -89,7 +89,7 @@ Static sites (Hugo, Jekyll, Astro static output) have no server-side runtime at 
 | Mail parsing | `mail-parser` with `full_encoding` | MIME, encoded-words and legacy charsets such as ISO-2022-JP and Shift_JIS; never fails on malformed input. |
 | Web UI | `axum`, assets embedded in the binary | No separate frontend build to deploy. |
 
-### Watcher behaviour (planned)
+### Watcher behaviour
 
 - One task per configured mailbox. Connect, `SELECT` the folder, process messages newer than the last processed UID, then `IDLE`.
 - Re-issue `IDLE` every 5 minutes. RFC 2177 allows up to 29, but NAT gateways drop idle TCP connections sooner (AWS NAT Gateway after 350 s), and a silently dropped connection is only noticed when IDLE is re-issued. Nothing is lost while a connection is dead, only delayed: the next session fetches from the last processed UID.
@@ -103,6 +103,26 @@ Static sites (Hugo, Jekyll, Astro static output) have no server-side runtime at 
 - Notifier failure: retry a few times with backoff, then give up on that notification, log it at error level and show it as failed in the web UI. The UID still advances, so one broken notifier does not block the mailbox; the web UI's resend button is the way to deliver it later.
 - Decode headers and bodies to UTF-8, including ISO-2022-JP, Shift_JIS and EUC-JP (`mail-parser` with `full_encoding`). The body is the text part; an HTML-only mail is converted to text; attachments are ignored. Shared fixtures in `fixtures/mail/` (`.eml` plus the expected fields as JSON) include Japanese mail in both legacy charsets.
 - Authentication: password / app password. Gmail works with an app password. OAuth2 (XOAUTH2) is later; until then Microsoft 365, which has turned off basic authentication for IMAP, is not supported.
+- The notifiers chosen for one message are called concurrently, each with the name of the first matching rule that listed it, so one slow or retrying notifier does not hold up the others.
+- `SIGTERM` or Ctrl-C stops the watcher at once. A message being handled at that moment may be notified again after the restart (at least once, never lost).
+
+### Command line
+
+```
+noroshi [-c FILE] run
+noroshi [-c FILE] check [--no-connect]
+noroshi [-c FILE] send --title TEXT [--body TEXT|-] [--from ADDR] [--to ADDR]... [--notifier NAME]...
+```
+
+| Command | What it does |
+|---|---|
+| `run` | Watches every `[[mailbox]]` (one task each) until `SIGTERM` / Ctrl-C. Needs at least one mailbox. |
+| `check` | Validates the file, checks that the state directory is writable, and logs in to every mailbox read-only (`EXAMINE`; nothing is fetched or flagged). Reports IDLE support and every rule whose `delete` the server cannot carry out (see [config.md](config.md)). Notifiers are not contacted, because that would post a message. `--no-connect` stops after the file. |
+| `send` | Sends one notification. Without `--notifier`, the rules decide as for mail (`--title` is matched as the subject; rules with `mailbox` never match). With `--notifier`, it goes to those notifiers directly. `--body -` reads the body from standard input. This is the integration path for environments without a library (see *Scope boundary*), and the way to try a notifier. |
+
+- The configuration file is `-c` / `--config`, else `NOROSHI_CONFIG`, else `/etc/noroshi/config.toml`. Every `*_env` secret in it must be set, including mailbox passwords for `send`, so a host that only sends can use a file with just `[[notifier]]` and `[[rule]]`.
+- Exit status: `0` success; `1` a notification failed, a check failed, or the watcher stopped unexpectedly; `2` invalid configuration or command line. A message that matches no rule is not an error.
+- Logs go to standard error. The level is set with `NOROSHI_LOG` (`error`, `warn`, `info`, `debug`, or a `tracing` filter such as `noroshi=debug`); the default is `info` for `run` and `warn` otherwise. Lines include the mailbox, UID, rule, notifier and subject; secrets and notifier URLs are never logged.
 
 ### Web UI
 

@@ -60,7 +60,7 @@ const ERROR_BODY_LIMIT: usize = 300;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SendError {
     /// The server answered with a non-2xx status.
-    #[error("HTTP {status}: {body}")]
+    #[error("HTTP {status}{}", if body.is_empty() { String::new() } else { format!(": {body}") })]
     Status {
         status: u16,
         body: String,

@@ -138,7 +138,7 @@ pub enum WatchError {
     Connect(io::Error),
     #[error("login failed: {0}")]
     Login(String),
-    #[error("{0}: {1}")]
+    #[error("{0}: {text}", text = imap_error_text(.1))]
     Imap(&'static str, async_imap::error::Error),
     #[error("{0} timed out")]
     Timeout(&'static str),
@@ -146,6 +146,23 @@ pub enum WatchError {
     NoUidValidity,
     #[error("cannot save the state: {0}")]
     State(io::Error),
+}
+
+/// An IMAP error for people: for NO/BAD answers only the server's text.
+fn imap_error_text(e: &async_imap::error::Error) -> String {
+    match e {
+        async_imap::error::Error::No(msg) => format!("the server said NO: {}", server_text(msg)),
+        async_imap::error::Error::Bad(msg) => format!("the server said BAD: {}", server_text(msg)),
+        other => other.to_string(),
+    }
+}
+
+/// async-imap reports NO/BAD as `code: …, info: Some("text")`; keeps `text`.
+fn server_text(msg: &str) -> String {
+    msg.split_once("info: Some(\"")
+        .and_then(|(_, rest)| rest.strip_suffix("\")"))
+        .map(|text| text.replace("\\\"", "\""))
+        .unwrap_or_else(|| msg.to_string())
 }
 
 /// Watches `mailbox` forever: reconnects with backoff whenever a session ends.
@@ -185,16 +202,12 @@ async fn command<T>(
         .map_err(|e| WatchError::Imap(what, e))
 }
 
-/// One connection: connect, log in, select, then fetch and IDLE until an error.
-async fn session<C: Connector, H: Handler, S: StateStore>(
+/// Connects, reads the greeting and logs in.
+async fn open<C: Connector>(
     mailbox: &Mailbox,
     connector: &C,
-    handler: &H,
-    state: &S,
-    opts: &WatchOptions,
-    selected: &mut bool,
-) -> Result<Infallible, WatchError> {
-    let t = opts.command_timeout;
+    t: Duration,
+) -> Result<Session<C::Stream>, WatchError> {
     let stream = tokio::time::timeout(t, connector.connect(&mailbox.host, mailbox.port))
         .await
         .map_err(|_| WatchError::Timeout("connect"))?
@@ -205,21 +218,74 @@ async fn session<C: Connector, H: Handler, S: StateStore>(
         .map_err(|_| WatchError::Timeout("greeting"))?
         .map_err(WatchError::Connect)?
         .ok_or_else(|| WatchError::Connect(io::ErrorKind::UnexpectedEof.into()))?;
-    let mut session = tokio::time::timeout(
+    tokio::time::timeout(
         t,
         client.login(&mailbox.username, mailbox.password.expose()),
     )
     .await
     .map_err(|_| WatchError::Timeout("login"))?
-    .map_err(|(e, _)| WatchError::Login(e.to_string()))?;
+    .map_err(|(e, _)| WatchError::Login(imap_error_text(&e)))
+}
 
+/// Whether the server has IDLE, and what it offers for deleting.
+async fn capabilities<T>(
+    session: &mut Session<T>,
+    t: Duration,
+) -> Result<(bool, DeleteSupport), WatchError>
+where
+    T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
+{
     let caps = command("CAPABILITY", t, session.capabilities()).await?;
-    let has_idle = caps.has_str("IDLE");
     let support = DeleteSupport {
-        trash: find_trash(&mut session, t).await?,
+        trash: find_trash(session, t).await?,
         can_move: caps.has_str("MOVE"),
         uidplus: caps.has_str("UIDPLUS"),
     };
+    Ok((caps.has_str("IDLE"), support))
+}
+
+/// What a server offers, as seen by [`probe`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerInfo {
+    /// IDLE (RFC 2177); without it the folder is polled.
+    pub idle: bool,
+    pub delete: DeleteSupport,
+    /// Number of messages in the folder.
+    pub exists: u32,
+}
+
+/// Connects, logs in and opens the folder read-only (EXAMINE), then logs out.
+/// Changes nothing; used by `noroshi check`.
+pub async fn probe<C: Connector>(
+    mailbox: &Mailbox,
+    connector: &C,
+    timeout: Duration,
+) -> Result<ServerInfo, WatchError> {
+    let mut session = open(mailbox, connector, timeout).await?;
+    let (idle, delete) = capabilities(&mut session, timeout).await?;
+    let info = command("EXAMINE", timeout, session.examine(&mailbox.folder)).await?;
+    // The answers are in; a failed LOGOUT does not change them.
+    let _ = tokio::time::timeout(timeout, session.logout()).await;
+    Ok(ServerInfo {
+        idle,
+        delete,
+        exists: info.exists,
+    })
+}
+
+/// One connection: connect, log in, select, then fetch and IDLE until an error.
+async fn session<C: Connector, H: Handler, S: StateStore>(
+    mailbox: &Mailbox,
+    connector: &C,
+    handler: &H,
+    state: &S,
+    opts: &WatchOptions,
+    selected: &mut bool,
+) -> Result<Infallible, WatchError> {
+    let t = opts.command_timeout;
+    let mut session = open(mailbox, connector, t).await?;
+
+    let (has_idle, support) = capabilities(&mut session, t).await?;
     let info = command("SELECT", t, session.select(&mailbox.folder)).await?;
     let uid_validity = info.uid_validity.ok_or(WatchError::NoUidValidity)?;
     let uid_next = match info.uid_next {
@@ -355,13 +421,42 @@ where
 
 /// What the server offers for deleting, looked up once per session.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct DeleteSupport {
+pub struct DeleteSupport {
     /// The folder with the SPECIAL-USE attribute `\Trash` (RFC 6154), if any.
-    trash: Option<String>,
+    pub trash: Option<String>,
     /// `MOVE` (RFC 6851).
-    can_move: bool,
+    pub can_move: bool,
     /// `UIDPLUS` (RFC 4315), for `UID EXPUNGE`.
-    uidplus: bool,
+    pub uidplus: bool,
+}
+
+/// Why a delete action cannot be carried out on a server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum DeleteProblem {
+    #[error("no folder has the SPECIAL-USE attribute \\Trash")]
+    NoTrashFolder,
+    #[error("the watched folder is the trash folder")]
+    WatchingTrash,
+    #[error("the server has neither MOVE nor UIDPLUS")]
+    NoMoveOrUidplus,
+    #[error("the server lacks UIDPLUS, needed to expunge one message")]
+    NoUidplus,
+}
+
+impl DeleteSupport {
+    /// Whether `action` can be carried out on messages in `folder`.
+    pub fn check(&self, action: DeleteAction, folder: &str) -> Result<(), DeleteProblem> {
+        match action {
+            DeleteAction::Trash => match &self.trash {
+                None => Err(DeleteProblem::NoTrashFolder),
+                Some(trash) if trash == folder => Err(DeleteProblem::WatchingTrash),
+                Some(_) if self.can_move || self.uidplus => Ok(()),
+                Some(_) => Err(DeleteProblem::NoMoveOrUidplus),
+            },
+            DeleteAction::Expunge if self.uidplus => Ok(()),
+            DeleteAction::Expunge => Err(DeleteProblem::NoUidplus),
+        }
+    }
 }
 
 /// Finds the trash folder by its SPECIAL-USE attribute; its name is localized,
@@ -395,52 +490,28 @@ where
     T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
 {
     let name = mailbox.name.as_str();
-    let uid_set = uid.to_string();
-    let result = match action {
-        DeleteAction::Trash => match &support.trash {
-            None => {
-                tracing::error!(
-                    mailbox = name,
-                    uid,
-                    "cannot move to the trash: no folder has the SPECIAL-USE attribute \\Trash; message left in place"
-                );
-                return Ok(());
-            }
-            Some(trash) if *trash == mailbox.folder => {
-                tracing::warn!(
-                    mailbox = name,
-                    uid,
-                    "the watched folder is the trash folder; message left in place"
-                );
-                return Ok(());
-            }
-            Some(trash) if support.can_move => {
-                command("UID MOVE", t, session.uid_mv(&uid_set, trash)).await
-            }
-            Some(trash) if support.uidplus => {
-                match command("UID COPY", t, session.uid_copy(&uid_set, trash)).await {
-                    Ok(()) => expunge_one(session, &uid_set, t).await,
-                    Err(e) => Err(e),
-                }
-            }
-            Some(_) => {
-                tracing::error!(
-                    mailbox = name,
-                    uid,
-                    "cannot move to the trash: the server has neither MOVE nor UIDPLUS; message left in place"
-                );
-                return Ok(());
-            }
-        },
-        DeleteAction::Expunge if support.uidplus => expunge_one(session, &uid_set, t).await,
-        DeleteAction::Expunge => {
-            tracing::error!(
-                mailbox = name,
-                uid,
-                "cannot expunge one message: the server lacks UIDPLUS; message left in place"
-            );
-            return Ok(());
+    if let Err(problem) = support.check(action, &mailbox.folder) {
+        if problem == DeleteProblem::WatchingTrash {
+            tracing::warn!(mailbox = name, uid, ?action, reason = %problem, "cannot delete; message left in place");
+        } else {
+            tracing::error!(mailbox = name, uid, ?action, reason = %problem, "cannot delete; message left in place");
         }
+        return Ok(());
+    }
+    let uid_set = uid.to_string();
+    let result = match (action, &support.trash) {
+        (DeleteAction::Trash, Some(trash)) if support.can_move => {
+            command("UID MOVE", t, session.uid_mv(&uid_set, trash)).await
+        }
+        (DeleteAction::Trash, Some(trash)) => {
+            match command("UID COPY", t, session.uid_copy(&uid_set, trash)).await {
+                Ok(()) => expunge_one(session, &uid_set, t).await,
+                Err(e) => Err(e),
+            }
+        }
+        // `check` rules out a missing trash folder.
+        (DeleteAction::Trash, None) => return Ok(()),
+        (DeleteAction::Expunge, _) => expunge_one(session, &uid_set, t).await,
     };
     match result {
         Ok(()) => {
@@ -451,7 +522,7 @@ where
             what,
             async_imap::error::Error::No(msg) | async_imap::error::Error::Bad(msg),
         )) => {
-            tracing::error!(mailbox = name, uid, ?action, command = what, reason = %msg, "the server refused to delete; message left in place");
+            tracing::error!(mailbox = name, uid, ?action, command = what, reason = %server_text(&msg), "the server refused to delete; message left in place");
             Ok(())
         }
         Err(e) => Err(e),
@@ -670,6 +741,102 @@ mod tests {
             .to_string()
     }
 
+    #[test]
+    fn server_text_keeps_only_what_the_server_said() {
+        assert_eq!(
+            server_text(
+                r#"code: None, info: Some("[AUTHENTICATIONFAILED] Invalid \"x\" (Failure)")"#
+            ),
+            r#"[AUTHENTICATIONFAILED] Invalid "x" (Failure)"#
+        );
+        assert_eq!(server_text("something else"), "something else");
+    }
+
+    #[test]
+    fn delete_support_check_names_what_is_missing() {
+        let full = DeleteSupport {
+            trash: Some("Trash".into()),
+            can_move: true,
+            uidplus: true,
+        };
+        assert_eq!(full.check(DeleteAction::Trash, "INBOX"), Ok(()));
+        assert_eq!(full.check(DeleteAction::Expunge, "INBOX"), Ok(()));
+        assert_eq!(
+            full.check(DeleteAction::Trash, "Trash"),
+            Err(DeleteProblem::WatchingTrash)
+        );
+
+        let copy_only = DeleteSupport {
+            can_move: false,
+            ..full.clone()
+        };
+        assert_eq!(copy_only.check(DeleteAction::Trash, "INBOX"), Ok(()));
+
+        let bare = DeleteSupport::default();
+        assert_eq!(
+            bare.check(DeleteAction::Trash, "INBOX"),
+            Err(DeleteProblem::NoTrashFolder)
+        );
+        assert_eq!(
+            bare.check(DeleteAction::Expunge, "INBOX"),
+            Err(DeleteProblem::NoUidplus)
+        );
+        let trash_only = DeleteSupport {
+            trash: Some("Trash".into()),
+            ..DeleteSupport::default()
+        };
+        assert_eq!(
+            trash_only.check(DeleteAction::Trash, "INBOX"),
+            Err(DeleteProblem::NoMoveOrUidplus)
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the IMAP test server (Dovecot)"]
+    async fn probe_reports_what_the_server_offers_and_changes_nothing() {
+        let m = mailbox();
+        append(&m, "one").await;
+        append(&m, "two").await;
+
+        let info = probe(&m, &PlainConnector, Duration::from_secs(10))
+            .await
+            .unwrap();
+        assert_eq!(
+            info,
+            ServerInfo {
+                idle: true,
+                delete: DeleteSupport {
+                    trash: Some("Trash".into()),
+                    can_move: true,
+                    uidplus: true,
+                },
+                exists: 2,
+            }
+        );
+
+        let mut s = login(&m).await;
+        let unseen = s.select("INBOX").await.unwrap().unseen;
+        let seen = s.search("SEEN").await.unwrap();
+        s.logout().await.unwrap();
+        assert!(
+            seen.is_empty(),
+            "probe set \\Seen: {seen:?} (unseen {unseen:?})"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the IMAP test server (Dovecot)"]
+    async fn probe_reports_a_wrong_password_as_a_login_error() {
+        let m = Mailbox {
+            password: Secret::new("wrong"),
+            ..mailbox()
+        };
+        let err = probe(&m, &PlainConnector, Duration::from_secs(10))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, WatchError::Login(_)), "{err:?}");
+    }
+
     #[tokio::test]
     #[ignore = "needs network access to imap.gmail.com"]
     async fn tls_connector_verifies_a_public_server_with_the_bundled_roots() {
@@ -831,6 +998,87 @@ mod tests {
         })
         .await;
         assert!(subjects_in(&m, "Trash").await.is_empty());
+        task.abort();
+    }
+
+    /// The whole path `noroshi run` wires up: watch -> rules -> notifier -> delete.
+    #[tokio::test]
+    #[ignore = "needs the IMAP test server (Dovecot)"]
+    async fn dispatcher_notifies_then_trashes_and_keeps_mail_whose_notification_failed() {
+        use crate::config::Config;
+        use crate::dispatch::Dispatcher;
+        use crate::notify::{RetryPolicy, Sender};
+        use wiremock::matchers::{body_partial_json, method};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let hook = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(body_partial_json(
+                serde_json::json!({ "title": "Wordfence: broken hook" }),
+            ))
+            .respond_with(ResponseTemplate::new(400))
+            .mount(&hook)
+            .await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200))
+            .mount(&hook)
+            .await;
+        let m = mailbox();
+        let config = Config::from_toml_str(
+            &format!(
+                r#"
+                [[notifier]]
+                name = "hook"
+                type = "webhook"
+                url = "{}/hook"
+
+                [[rule]]
+                name = "wordfence"
+                subject = "wordfence"
+                notify = ["hook"]
+                delete = "trash"
+                "#,
+                hook.uri()
+            ),
+            |_| None,
+        )
+        .unwrap();
+        let dispatcher = Dispatcher::new(
+            &config,
+            Sender::new(RetryPolicy { delays: vec![] }).unwrap(),
+        );
+
+        let state = Arc::new(MemoryStateStore::default());
+        let task = tokio::spawn({
+            let (m, state) = (m.clone(), state.clone());
+            async move { watch(&m, &PlainConnector, &dispatcher, state.as_ref(), &opts()).await }
+        });
+        wait_until_watching(&state, &m.name).await;
+        append(&m, "Wordfence: broken hook").await;
+        append(&m, "Wordfence: alert").await;
+        append(&m, "lunch").await;
+
+        eventually("the alert is trashed", || async {
+            subjects_in(&m, "Trash").await == ["Wordfence: alert"]
+        })
+        .await;
+        assert_eq!(
+            subjects_in(&m, "INBOX").await,
+            ["Wordfence: broken hook", "lunch"]
+        );
+        let titles: Vec<String> = hook
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| {
+                serde_json::from_slice::<serde_json::Value>(&r.body).unwrap()["title"].to_string()
+            })
+            .collect();
+        assert_eq!(
+            titles,
+            ["\"Wordfence: broken hook\"", "\"Wordfence: alert\""]
+        );
         task.abort();
     }
 }

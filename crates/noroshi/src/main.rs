@@ -1,5 +1,330 @@
 //! noroshi: watch IMAP mailboxes and forward matching mail to chat notifiers.
+//!
+//! Exit status: 0 success, 1 a notification or check failed, 2 the
+//! configuration or the command line is invalid.
 
-fn main() {
-    println!("noroshi {}", env!("CARGO_PKG_VERSION"));
+use std::io::{IsTerminal, Read};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use clap::{Args, Parser, Subcommand};
+use tokio::task::JoinSet;
+use tracing_subscriber::EnvFilter;
+
+use noroshi::check::delete_problems;
+use noroshi::config::Config;
+use noroshi::dispatch::{Delivery, Dispatcher};
+use noroshi::mail::ParsedMail;
+use noroshi::notify::{RetryPolicy, Sender};
+use noroshi::state::FileStateStore;
+use noroshi::watch::{TlsConnector, WatchOptions, probe, watch};
+
+const DEFAULT_CONFIG: &str = "/etc/noroshi/config.toml";
+
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    /// Configuration file.
+    #[arg(short, long, global = true, env = "NOROSHI_CONFIG", default_value = DEFAULT_CONFIG)]
+    config: PathBuf,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Watch every configured mailbox and forward matching mail.
+    Run,
+    /// Validate the configuration and log in to every mailbox (read-only).
+    Check {
+        /// Only validate the file; do not connect to the mailboxes.
+        #[arg(long)]
+        no_connect: bool,
+    },
+    /// Send one notification: through the rules, or straight to --notifier.
+    Send(SendArgs),
+}
+
+#[derive(Args)]
+struct SendArgs {
+    /// Title (matched by the rules' `subject` conditions).
+    #[arg(long)]
+    title: String,
+    /// Body text; `-` reads it from standard input.
+    #[arg(long, default_value = "")]
+    body: String,
+    /// From address (matched by the rules' `from` conditions).
+    #[arg(long, default_value = "")]
+    from: String,
+    /// To address (matched by the rules' `to` conditions); repeatable.
+    #[arg(long)]
+    to: Vec<String>,
+    /// Send to this notifier without evaluating the rules; repeatable.
+    #[arg(long)]
+    notifier: Vec<String>,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let default_level = match cli.command {
+        Command::Run => "info",
+        _ => "warn",
+    };
+    let filter =
+        EnvFilter::try_from_env("NOROSHI_LOG").unwrap_or_else(|_| EnvFilter::new(default_level));
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
+        .init();
+
+    let config = match Config::from_path(&cli.config) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("noroshi: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("noroshi: cannot start the async runtime: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    runtime.block_on(async {
+        match cli.command {
+            Command::Run => run(config).await,
+            Command::Check { no_connect } => check(&cli.config, config, no_connect).await,
+            Command::Send(args) => send(config, args).await,
+        }
+    })
+}
+
+/// `noroshi run`: one task per mailbox until SIGTERM / Ctrl-C.
+async fn run(config: Config) -> ExitCode {
+    if config.mailboxes.is_empty() {
+        eprintln!("noroshi: no [[mailbox]] is configured; nothing to watch");
+        return ExitCode::from(2);
+    }
+    let state = match FileStateStore::open(&config.state.dir) {
+        Ok(s) => Arc::new(s),
+        Err(e) => {
+            eprintln!(
+                "noroshi: state directory {}: {e}",
+                config.state.dir.display()
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    let (connector, sender) = match (TlsConnector::new(), Sender::new(RetryPolicy::default())) {
+        (Ok(c), Ok(s)) => (Arc::new(c), s),
+        (Err(e), _) => return fail(format!("cannot set up TLS: {e}")),
+        (_, Err(e)) => return fail(e.to_string()),
+    };
+    if config.web.is_some() {
+        tracing::warn!("the web UI is not available yet; [web] is ignored");
+    }
+    let dispatcher = Arc::new(Dispatcher::new(&config, sender));
+    let opts = Arc::new(WatchOptions::default());
+
+    let mut tasks = JoinSet::new();
+    for mailbox in config.mailboxes {
+        let (connector, dispatcher, state, opts) = (
+            connector.clone(),
+            dispatcher.clone(),
+            state.clone(),
+            opts.clone(),
+        );
+        tasks.spawn(async move {
+            watch(
+                &mailbox,
+                connector.as_ref(),
+                dispatcher.as_ref(),
+                state.as_ref(),
+                &opts,
+            )
+            .await
+        });
+    }
+    tracing::info!(
+        mailboxes = tasks.len(),
+        "noroshi {} started",
+        env!("CARGO_PKG_VERSION")
+    );
+
+    tokio::select! {
+        () = shutdown_signal() => {
+            tracing::info!("shutting down");
+            ExitCode::SUCCESS
+        }
+        // `watch` never returns, so this is a panic.
+        Some(ended) = tasks.join_next() => {
+            tracing::error!(error = ?ended.err(), "a mailbox watcher stopped unexpectedly");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Resolves on SIGTERM (systemd, Docker, Kubernetes) or Ctrl-C.
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = signal(SignalKind::terminate()).expect("install the SIGTERM handler");
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+/// `noroshi check`: prints one line per finding; exit 1 if any is a problem.
+async fn check(path: &std::path::Path, config: Config, no_connect: bool) -> ExitCode {
+    let mut ok = true;
+    println!(
+        "ok    config {}: {} mailbox(es), {} notifier(s), {} rule(s)",
+        path.display(),
+        config.mailboxes.len(),
+        config.notifiers.len(),
+        config.rules.len()
+    );
+    if config.web.is_some() {
+        println!("note  [web] is ignored: the web UI is not available yet");
+    }
+    if no_connect {
+        return ExitCode::SUCCESS;
+    }
+
+    match FileStateStore::open(&config.state.dir) {
+        Ok(_) => println!("ok    state directory {}", config.state.dir.display()),
+        Err(e) => {
+            ok = false;
+            println!("FAIL  state directory {}: {e}", config.state.dir.display());
+        }
+    }
+
+    let connector = match TlsConnector::new() {
+        Ok(c) => c,
+        Err(e) => return fail(format!("cannot set up TLS: {e}")),
+    };
+    let timeout = WatchOptions::default().command_timeout;
+    for m in &config.mailboxes {
+        let label = format!(
+            "mailbox \"{}\" ({}@{}, {})",
+            m.name, m.username, m.host, m.folder
+        );
+        match probe(m, &connector, timeout).await {
+            Ok(info) => {
+                let wait = if info.idle {
+                    "IDLE".to_string()
+                } else {
+                    format!(
+                        "no IDLE, polled every {} s",
+                        WatchOptions::default().poll_interval.as_secs()
+                    )
+                };
+                println!("ok    {label}: {} message(s), {wait}", info.exists);
+                for problem in delete_problems(&config, m, &info.delete) {
+                    ok = false;
+                    println!("FAIL  {label}: {problem}");
+                }
+            }
+            Err(e) => {
+                ok = false;
+                println!("FAIL  {label}: {e}");
+            }
+        }
+    }
+    if !config.notifiers.is_empty() {
+        println!(
+            "note  notifiers are not contacted; try one with: noroshi send --notifier NAME --title test"
+        );
+    }
+    if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// `noroshi send`: one notification, reported per notifier on standard error.
+async fn send(config: Config, args: SendArgs) -> ExitCode {
+    if let Some(unknown) = args
+        .notifier
+        .iter()
+        .find(|n| !config.notifiers.iter().any(|c| &c.name == *n))
+    {
+        eprintln!("noroshi: unknown notifier \"{unknown}\"");
+        return ExitCode::from(2);
+    }
+    let body = if args.body == "-" {
+        let mut text = String::new();
+        if let Err(e) = std::io::stdin().read_to_string(&mut text) {
+            return fail(format!("cannot read the body from standard input: {e}"));
+        }
+        text.trim_end().to_string()
+    } else {
+        args.body
+    };
+    let sender = match Sender::new(RetryPolicy::default()) {
+        Ok(s) => s,
+        Err(e) => return fail(e.to_string()),
+    };
+    let dispatcher = Dispatcher::new(&config, sender);
+    let mail = ParsedMail {
+        from: args.from,
+        to: args.to,
+        subject: args.title,
+        date: None,
+        body,
+    };
+
+    let deliveries = if args.notifier.is_empty() {
+        let outcome = dispatcher.dispatch(&mail, None).await;
+        if outcome.decision.rules.is_empty() {
+            eprintln!("no rule matched; nothing sent");
+        } else if outcome.deliveries.is_empty() {
+            eprintln!(
+                "rule \"{}\" notifies nobody; nothing sent",
+                outcome.decision.rules[0]
+            );
+        }
+        outcome.deliveries
+    } else {
+        dispatcher.send_to(&mail, &args.notifier).await
+    };
+    report(&deliveries)
+}
+
+/// Prints one line per delivery; failure if any failed.
+fn report(deliveries: &[Delivery]) -> ExitCode {
+    let mut ok = true;
+    for d in deliveries {
+        let via = if d.rule.is_empty() {
+            String::new()
+        } else {
+            format!(" (rule \"{}\")", d.rule)
+        };
+        match &d.result {
+            Ok(()) => eprintln!("sent    {}{via}", d.notifier),
+            Err(e) => {
+                ok = false;
+                eprintln!("FAILED  {}{via}: {e}", d.notifier);
+            }
+        }
+    }
+    if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+fn fail(message: String) -> ExitCode {
+    eprintln!("noroshi: {message}");
+    ExitCode::FAILURE
 }

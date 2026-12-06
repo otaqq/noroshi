@@ -12,7 +12,7 @@ noroshi is one repository with one configuration model and several front ends, e
 
 | Component | Path | Language | Catches mail by | Status |
 |---|---|---|---|---|
-| `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | planned (first) |
+| `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | in progress |
 | `noroshi-wp` | [wp/noroshi](wp/noroshi) | PHP | Hooking WordPress `wp_mail` | planned |
 | `@noroshi/core` | [packages/core](packages/core) | TypeScript | — (library: call `notify()` yourself, e.g. from Astro) | planned |
 | `noroshi-emdash` | [packages/emdash](packages/emdash) | TypeScript | Hooking EmDash `email:afterSend` | planned |

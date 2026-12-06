@@ -1,6 +1,8 @@
 //! noroshi: watch IMAP mailboxes and forward matching mail to chat notifiers.
 
+pub mod check;
 pub mod config;
+pub mod dispatch;
 pub mod mail;
 pub mod notify;
 pub mod rules;

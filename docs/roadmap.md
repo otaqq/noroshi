@@ -11,20 +11,22 @@
 - State file per mailbox, replaced atomically.
 - Mail decoding to UTF-8 with shared fixtures (`fixtures/mail/`), including ISO-2022-JP and Shift_JIS.
 - Rule `delete` action: `trash` via SPECIAL-USE and `UID MOVE`, `expunge` via `UID EXPUNGE`. IMAP tests run against Dovecot.
+- Command line: `noroshi run`, `check` and `send`.
 
 ## Next: `noroshi` watcher v0.1
 
 1. ~~Config loading and validation~~ (done).
 2. ~~Rule matching~~ (done).
 3. ~~Notifiers with retry~~ (done; not yet tried against the real services).
-4. ~~IMAP watch loop~~ (done; tested against GreenMail; Gmail login not yet tried). Running all configured mailboxes together comes with `noroshi run` in step 8.
+4. ~~IMAP watch loop~~ (done; tested against Dovecot; a real Gmail login with an app password not yet tried).
 5. ~~State file~~ (done).
 6. ~~Mail decoding~~ (done).
 7. ~~Rule `delete` action~~ (done).
-8. `noroshi run` (watch every mailbox: parse, match, notify), `noroshi check` (validate config, test connections) and `noroshi send` (send a test notification; also the CLI integration path).
-9. systemd unit and Docker Compose example.
-10. Measure resident memory and binary size; record the numbers in the README.
-11. Release automation with `dist`; container image.
+8. ~~`noroshi run`, `check` and `send`~~ (done).
+9. Try it for real: a Gmail mailbox with an app password, and each chat service. Done: Gmail login, IDLE delivery and rule filtering; Slack and Discord. Left: Teams, Google Chat, Telegram, and `delete` on Gmail.
+10. systemd unit and Docker Compose example.
+11. Measure resident memory and binary size; record the numbers in the README.
+12. Release automation with `dist`; container image.
 
 ## Then: v0.2
 
