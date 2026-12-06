@@ -1,0 +1,6 @@
+# PHP for development and tests; the default is the lowest supported version
+ARG PHP_VERSION=7.4
+FROM php:${PHP_VERSION}-cli-alpine
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+ENV COMPOSER_HOME=/tmp/composer
+WORKDIR /app

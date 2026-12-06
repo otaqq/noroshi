@@ -4,3 +4,5 @@ node_modules/
 /crates/noroshi/deploy/compose/.env
 /crates/noroshi/deploy/compose/config/
 /out/
+/wp/noroshi/vendor/
+/wp/noroshi/.phpunit.result.cache

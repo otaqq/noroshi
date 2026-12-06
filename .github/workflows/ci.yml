@@ -80,6 +80,23 @@ jobs:
           test "$(docker inspect -f '{{.State.ExitCode}}' noroshi)" = 0
           docker logs noroshi 2>&1 | grep -q "shutting down"
 
+  # The WordPress plugin: tests on the lowest, a middle and the newest supported PHP; coding standards and PHPStan once
+  wp:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['7.4', '8.3', '8.5']
+    defaults:
+      run:
+        working-directory: wp/noroshi
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -q --build-arg PHP_VERSION=${{ matrix.php }} -t php dev
+      - run: docker run --rm -u "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/app" -w /app/wp/noroshi php composer install --no-interaction --no-progress
+      - run: docker run --rm -u "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/app" -w /app/wp/noroshi php composer test
+      - if: matrix.php == '7.4'
+        run: docker run --rm -u "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/app" -w /app/wp/noroshi php composer lint
+
   # The Helm chart: the versions match Cargo.toml, lint and render with every optional part on (ci/test-values.yaml)
   # against the Kubernetes schemas, then install it with the image just built on a throwaway kind cluster and run the
   # health check in the Pod

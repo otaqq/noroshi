@@ -13,3 +13,23 @@ run = "docker stop noroshi-dovecot"
 [tasks.test-imap]
 description = "Run the ignored IMAP tests (start the server with imap-up)"
 run = "cargo test -p noroshi watch:: -- --ignored --skip tls_connector"
+
+# WordPress plugin: PHP runs in a container (wp/noroshi/dev/Dockerfile), so the host needs only Docker.
+# PHP_VERSION picks another supported version, e.g. PHP_VERSION=8.5 mise run wp-test
+[tasks.wp-image]
+run = "docker build -q --build-arg PHP_VERSION=${PHP_VERSION:-7.4} -t noroshi-wp-php:${PHP_VERSION:-7.4} wp/noroshi/dev >/dev/null"
+
+[tasks.wp-composer]
+description = "Run Composer in wp/noroshi, e.g. mise run wp-composer install"
+depends = ["wp-image"]
+run = "docker run --rm -u $(id -u):$(id -g) -v $PWD:/app -w /app/wp/noroshi noroshi-wp-php:${PHP_VERSION:-7.4} composer"
+
+[tasks.wp-test]
+description = "WordPress plugin tests (run mise run wp-composer install first)"
+depends = ["wp-image"]
+run = "docker run --rm -u $(id -u):$(id -g) -v $PWD:/app -w /app/wp/noroshi noroshi-wp-php:${PHP_VERSION:-7.4} composer test"
+
+[tasks.wp-lint]
+description = "WordPress Coding Standards and PHPStan for the plugin"
+depends = ["wp-image"]
+run = "docker run --rm -u $(id -u):$(id -g) -v $PWD:/app -w /app/wp/noroshi noroshi-wp-php:${PHP_VERSION:-7.4} composer lint"

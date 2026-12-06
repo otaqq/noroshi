@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<ruleset name="noroshi">
+    <file>.</file>
+    <exclude-pattern>/vendor/*</exclude-pattern>
+    <arg name="extensions" value="php"/>
+    <arg value="sp"/>
+
+    <rule ref="WordPress">
+        <!-- Classes follow PSR-4 (src/Foo.php for Noroshi\Foo), loaded by src/autoload.php -->
+        <exclude name="WordPress.Files.FileName"/>
+    </rule>
+    <rule ref="WordPress.WP.I18n">
+        <properties>
+            <property name="text_domain" type="array">
+                <element value="noroshi"/>
+            </property>
+        </properties>
+    </rule>
+    <rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+        <properties>
+            <property name="prefixes" type="array">
+                <element value="noroshi"/>
+                <element value="Noroshi"/>
+            </property>
+        </properties>
+    </rule>
+
+    <rule ref="PHPCompatibilityWP"/>
+    <config name="testVersion" value="7.4-"/>
+    <config name="minimum_wp_version" value="6.4"/>
+
+    <!-- Tests are not shipped and run outside WordPress; their names say what they check -->
+    <rule ref="WordPress.WP.AlternativeFunctions">
+        <exclude-pattern>/tests/*</exclude-pattern>
+    </rule>
+    <rule ref="Squiz.Commenting">
+        <exclude-pattern>/tests/*</exclude-pattern>
+    </rule>
+    <rule ref="Generic.Commenting">
+        <exclude-pattern>/tests/*</exclude-pattern>
+    </rule>
+</ruleset>

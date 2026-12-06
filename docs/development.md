@@ -12,7 +12,7 @@ mise install
 |---|---|
 | Rust | `crates/noroshi` |
 | Node.js | `packages/*` |
-| PHP | `wp/noroshi` (added to `mise.toml` when that work starts) |
+| PHP, Composer | `wp/noroshi`, in a container (`wp/noroshi/dev/Dockerfile`, PHP 7.4 by default) started by the `wp-*` tasks, so the host needs only Docker |
 
 ## Repository layout
 
@@ -25,7 +25,8 @@ noroshi/
 │   └── dev/              #   files for local development (IMAP test server config)
 ├── packages/core/        # @noroshi/core (TypeScript library)
 ├── packages/emdash/      # noroshi-emdash (EmDash plugin)
-├── wp/noroshi/           # noroshi-wp (WordPress plugin)
+├── wp/noroshi/           # noroshi-wp (WordPress plugin); composer.json is for development tools only
+│   └── dev/              #   PHP image for development and CI
 ├── docs/                 # shared specs and design
 ├── fixtures/             # shared test fixtures run by every implementation
 │   ├── rules/            #   rule matching cases (JSON)
@@ -40,6 +41,15 @@ cargo test                 # unit tests, including the shared fixtures
 ```
 
 The shared fixtures in `fixtures/` are language-neutral JSON, run by every implementation: `rules/` (which rules match and what they notify), `mail/` (decoding, watcher only) and `payloads/` (the request body each notifier type sends for a notification). In `payloads/`, a long string may be written as `{"repeat": "…", "times": n}`, and the `expect` bodies are generated from the Rust implementation: after changing a payload or adding a case, run `NOROSHI_BLESS=1 cargo test -p noroshi shared_payload_fixtures` and review the diff.
+
+The WordPress plugin:
+
+```bash
+mise run wp-composer install   # once: PHPUnit, WordPress Coding Standards, PHPCompatibility, PHPStan
+mise run wp-test               # PHPUnit
+mise run wp-lint               # coding standards and PHPStan
+PHP_VERSION=8.5 mise run wp-test
+```
 
 ### IMAP tests
 
@@ -83,7 +93,7 @@ The tag pattern `v*.*.*` matches only tags that start with `v`, so the other com
 
 ### CI
 
-- `ci.yml` (push to `main`, pull requests, by hand): format, clippy and tests; the IMAP tests against Dovecot; the image (starts, keeps retrying a mailbox that refuses connections, answers its health check, stops with status 0 on SIGTERM); the Helm chart (versions match `Cargo.toml`, lint, rendered manifests checked with kubeconform, installed on a kind cluster with the image just built and the health check run in the Pod); tests and the image on native arm64 (GitHub only).
+- `ci.yml` (push to `main`, pull requests, by hand): format, clippy and tests; the IMAP tests against Dovecot; the image (starts, keeps retrying a mailbox that refuses connections, answers its health check, stops with status 0 on SIGTERM); the Helm chart (versions match `Cargo.toml`, lint, rendered manifests checked with kubeconform, installed on a kind cluster with the image just built and the health check run in the Pod); the WordPress plugin (PHPUnit on PHP 7.4, 8.3 and 8.5, coding standards and PHPStan on 7.4); tests and the image on native arm64 (GitHub only).
 - `security.yml` (push to `main`, pull requests, Mondays, by hand): Trivy on the image and the repository and `cargo audit` on `Cargo.lock`. On GitHub the results go to code scanning; elsewhere they are reported as an issue.
 
 ## Conventions
