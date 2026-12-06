@@ -82,4 +82,43 @@ final class Notification {
 		$this->rule    = Text::clean( $rule );
 		$this->mailbox = $mailbox;
 	}
+
+	/**
+	 * The fields, to store.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function to_array(): array {
+		return array(
+			'title'   => $this->title,
+			'body'    => $this->body,
+			'from'    => $this->from,
+			'to'      => $this->to,
+			'date'    => $this->date,
+			'rule'    => $this->rule,
+			'mailbox' => $this->mailbox,
+		);
+	}
+
+	/**
+	 * A notification stored with to_array(); missing or odd fields become empty.
+	 *
+	 * @param array<mixed> $a The fields.
+	 * @return self
+	 */
+	public static function from_array( array $a ): self {
+		$text = static function ( $v ): string {
+			return is_string( $v ) ? $v : '';
+		};
+		$to   = is_array( $a['to'] ?? null ) ? array_values( array_filter( $a['to'], 'is_string' ) ) : array();
+		return new self(
+			$text( $a['title'] ?? null ),
+			$text( $a['body'] ?? null ),
+			$text( $a['from'] ?? null ),
+			$to,
+			is_string( $a['date'] ?? null ) ? $a['date'] : null,
+			$text( $a['rule'] ?? null ),
+			is_string( $a['mailbox'] ?? null ) ? $a['mailbox'] : null
+		);
+	}
 }

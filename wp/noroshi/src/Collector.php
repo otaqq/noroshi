@@ -126,7 +126,7 @@ final class Collector {
 	}
 
 	/**
-	 * Sends what is pending, once each.
+	 * Sends what is pending, once each; failures that may pass go to the retry queue.
 	 *
 	 * @return list<array{notifier: string, rule: string, notification: Notification, result: SendResult}>
 	 */
@@ -135,11 +135,13 @@ final class Collector {
 		$this->pending = array();
 		$results       = array();
 		foreach ( $pending as $p ) {
+			$result = $this->sender->send( $p['notifier'], $p['notification'] );
+			RetryQueue::add( $p['notifier']->name, $p['notification'], $result, time() );
 			$results[] = array(
 				'notifier'     => $p['notifier']->name,
 				'rule'         => $p['rule'],
 				'notification' => $p['notification'],
-				'result'       => $this->sender->send( $p['notifier'], $p['notification'] ),
+				'result'       => $result,
 			);
 		}
 		return $results;

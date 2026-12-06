@@ -25,12 +25,13 @@ final class Plugin {
 	private static $collector;
 
 	/**
-	 * Starts the plugin: hooks into wp_mail(). Runs once.
+	 * Starts the plugin: hooks into wp_mail() and WP-Cron.
 	 *
 	 * @return void
 	 */
 	public static function boot(): void {
 		self::collector();
+		RetryQueue::register();
 	}
 
 	/**
