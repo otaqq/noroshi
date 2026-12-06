@@ -14,14 +14,16 @@ Forwards alert emails sent by WordPress to Slack, Discord or a webhook.
 
 Security plugins, backups and updates tell you about problems by email, and email is where alerts go to be ignored. noroshi watches the mail WordPress sends and forwards the messages that match your rules to the chat apps you actually look at.
 
-* Rules match on From, To and Subject (substring or regular expression).
-* Notifiers: Slack, Discord, and a generic webhook.
-* The mail itself is still sent as usual.
-* Nothing is forwarded until you add a notifier and a rule.
+* Settings → noroshi: paste webhook URLs, one per line. Slack and Discord are recognised by their URL; any other URL receives JSON.
+* Choose words the subject must contain (for example "Wordfence"), or leave it empty to forward all mail.
+* A test button sends a test notification to every URL.
+* The mail itself is still sent as usual. A notification that fails for a passing reason is sent again after 1, 5 and 25 minutes.
+* Nothing is forwarded until you add a webhook URL.
+* English and Japanese.
 
 == External services ==
 
-noroshi sends notifications only to the services you configure, and only for mail that matches one of your rules. Each notification contains the mail's subject, body, From and To addresses, the time and the name of the rule. Nothing else is sent, and nothing is sent anywhere else.
+noroshi sends notifications only to the services you configure, and only for mail whose subject contains one of your words (or all mail, if you set none). Each notification contains the mail's subject, body, From and To addresses, the time and the matching word. Nothing else is sent, and nothing is sent anywhere else.
 
 * Slack, through the incoming webhook URL you enter. [Terms of service](https://slack.com/terms-of-service), [privacy policy](https://slack.com/trust/privacy/privacy-policy).
 * Discord, through the channel webhook URL you enter. [Terms of service](https://discord.com/terms), [privacy policy](https://discord.com/privacy).

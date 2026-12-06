@@ -52,7 +52,7 @@ Design: design.md, "WordPress notes".
 6. ~~Retry queue with WP-Cron (1, 5, 25 minutes)~~ (done).
 7. Settings page: webhook URLs, subject words, test button.
 8. ~~End-to-end test in CI: WordPress in Docker, `wp_mail` to a webhook receiver~~ (done: wp-env, `wp/noroshi/e2e/`). Slack and Discord were tried by hand with the settings page's test button.
-9. Release `wp-v0.1.0`: a zip on GitHub Releases.
+9. Release `wp-v0.1.0`: a zip on GitHub Releases (`.github/workflows/release-wp.yml`, on a tag `wp-v*`).
 
 ## Later
 

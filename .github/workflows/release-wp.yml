@@ -1,0 +1,40 @@
+name: release-wp
+
+# On a tag wp-v1.2.3 (or wp-v1.2.3-rc.1) of the WordPress plugin: the installable zip (a noroshi/ folder with the plugin
+# files only) and its SHA256SUMS on a GitHub Release. GitHub only.
+on:
+  push:
+    tags: ["wp-v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag matches the plugin version
+        run: |
+          v=$(sed -n 's/^ \* Version: *//p' wp/noroshi/noroshi.php)
+          test "wp-v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, noroshi.php $v" >&2; exit 1; }
+      - name: Zip
+        run: |
+          mkdir -p out/noroshi
+          cp -r wp/noroshi/noroshi.php wp/noroshi/src wp/noroshi/languages wp/noroshi/readme.txt wp/noroshi/LICENSE out/noroshi/
+          cd out
+          zip -r "noroshi-$GITHUB_REF_NAME.zip" noroshi
+          sha256sum "noroshi-$GITHUB_REF_NAME.zip" > SHA256SUMS
+          unzip -l "noroshi-$GITHUB_REF_NAME.zip"
+          cat SHA256SUMS
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: out
+        run: |
+          pre=; case "$GITHUB_REF_NAME" in *-*-*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --generate-notes $pre \
+            --title "noroshi-wp ${GITHUB_REF_NAME#wp-v}" "noroshi-$GITHUB_REF_NAME.zip" SHA256SUMS
