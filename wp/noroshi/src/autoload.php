@@ -6,6 +6,8 @@
  * @package Noroshi
  */
 
+defined( 'ABSPATH' ) || exit;
+
 spl_autoload_register(
 	static function ( $class_name ) {
 		$prefix = 'Noroshi\\';

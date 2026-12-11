@@ -60,6 +60,14 @@ run = [
   "npx -y @wordpress/env run cli --env-cwd=wp-content/plugins/noroshi wp i18n make-mo languages",
 ]
 
+[tasks.wp-plugin-check]
+description = "Plugin Check (the WordPress.org directory's checks) on the files the release zip ships (needs wp-env-start)"
+dir = "wp/noroshi"
+run = [
+  "npx -y @wordpress/env run cli wp plugin install plugin-check --activate",
+  "npx -y @wordpress/env run cli wp plugin check noroshi --exclude-directories=vendor,tests,dev,e2e,node_modules --exclude-files=composer.json,composer.lock,phpcs.xml.dist,phpstan.neon.dist,phpunit-wp.xml.dist,phpunit.xml.dist,README.md,.wp-env.json,.phpunit.result.cache",
+]
+
 [tasks.wp-fix]
 description = "Fix what the WordPress Coding Standards can fix by themselves"
 depends = ["wp-image"]

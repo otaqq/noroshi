@@ -52,6 +52,7 @@ mise run wp-lint               # coding standards and PHPStan
 mise run wp-env-start          # WordPress with the plugin at http://localhost:8888/wp-admin (admin / password); wp-env-stop stops it
 mise run wp-e2e                # E2E on the wp-env tests site (:8889): a password reset mail in a real web request is forwarded to e2e/receiver/
 mise run wp-i18n               # after changing a translatable string: regenerate languages/noroshi.pot, edit languages/noroshi-ja.po, run again for the .mo
+mise run wp-plugin-check       # Plugin Check on the files the zip ships; the WordPress.org submission runs the same checks. Errors block it, warnings do not
 mise run wp-fix                # fix what the coding standards can fix by themselves
 PHP_VERSION=8.5 mise run wp-test
 ```
