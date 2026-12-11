@@ -3,7 +3,7 @@
  * Plugin Name:       noroshi
  * Plugin URI:        https://github.com/otaqq/noroshi
  * Description:       Forwards alert emails sent by WordPress (security plugins, backups, updates) to Slack, Discord or a webhook.
- * Version:           0.1.0
+ * Version:           0.1.1
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            otaqq

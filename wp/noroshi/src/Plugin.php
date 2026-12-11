@@ -15,7 +15,7 @@ final class Plugin {
 	/**
 	 * The plugin version, as in the plugin header of noroshi.php.
 	 */
-	public const VERSION = '0.1.0';
+	public const VERSION = '0.1.1';
 
 	/**
 	 * The collector, once booted.
