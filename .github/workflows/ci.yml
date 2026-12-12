@@ -117,6 +117,19 @@ jobs:
         working-directory: wp/noroshi
       - run: wp/noroshi/e2e/run.sh
 
+  # The TypeScript packages: @noroshi/core against the shared fixtures, the EmDash plugin in EmDash's test host (workerd)
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - run: npm install -g pnpm@12
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      - run: pnpm -r test
+
   # The Helm chart: the versions match Cargo.toml, lint and render with every optional part on (ci/test-values.yaml)
   # against the Kubernetes schemas, then install it with the image just built on a throwaway kind cluster and run the
   # health check in the Pod
