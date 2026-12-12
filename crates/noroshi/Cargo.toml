@@ -1,6 +1,6 @@
 [package]
 name = "noroshi"
-version = "0.2.0"
+version = "0.2.1"
 description = "Forward alert emails from an IMAP mailbox to Slack, Discord, Teams and other chat apps"
 edition.workspace = true
 license.workspace = true

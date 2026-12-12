@@ -48,7 +48,7 @@ All components read the same configuration model — see [docs/config.md](docs/c
 Get a static Linux binary (x86_64 or aarch64) from [GitHub Releases](https://github.com/otaqq/noroshi/releases); each archive also holds the systemd unit and the example configuration. Check it against `SHA256SUMS`:
 
 ```bash
-v=v0.2.0 t=x86_64-unknown-linux-musl   # or aarch64-unknown-linux-musl
+v=v0.2.1 t=x86_64-unknown-linux-musl   # or aarch64-unknown-linux-musl
 curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/noroshi-$v-$t.tar.gz
 curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS && tar -xzf noroshi-$v-$t.tar.gz && cd noroshi-$v-$t
@@ -100,7 +100,7 @@ The chart is published with the watcher. Write the configuration without `[state
 ```bash
 kubectl create secret generic noroshi-secrets \
   --from-literal=NOROSHI_ALERTS_PASSWORD='…' --from-literal=NOROSHI_SLACK_URL='…'
-helm install noroshi oci://ghcr.io/otaqq/charts/noroshi --version 0.2.0 \
+helm install noroshi oci://ghcr.io/otaqq/charts/noroshi --version 0.2.1 \
   --set-file config=config.toml --set envFromSecret=noroshi-secrets
 kubectl port-forward deploy/noroshi 7878   # the status page: http://localhost:7878/
 ```
