@@ -40,7 +40,7 @@
 6. ~~Helm chart~~ (done; published from `v0.2.0`).
 7. ~~Release `v0.2.0`: the Compose example gets `[web]` and a health check (`noroshi healthcheck`) with the `0.2` image~~ (done).
 
-## Next: `noroshi-wp` v0.1
+## `noroshi-wp` v0.1 (released)
 
 Design: design.md, "WordPress notes".
 
@@ -54,10 +54,15 @@ Design: design.md, "WordPress notes".
 8. ~~End-to-end test in CI: WordPress in Docker, `wp_mail` to a webhook receiver~~ (done: wp-env, `wp/noroshi/e2e/`). Slack and Discord were tried by hand with the settings page's test button.
 9. Release `wp-v0.1.0`: a zip on GitHub Releases (`.github/workflows/release-wp.yml`, on a tag `wp-v*`).
 
+## `@noroshi/core` and `noroshi-emdash` v0.1 (released)
+
+1. `@noroshi/core`: rule matching, Slack, Discord and webhook payloads and `fetch` delivery, run against `fixtures/rules/` and `fixtures/payloads/`; `notify()` (released as `core-v0.1.0` on npm).
+2. `noroshi-emdash`: a sandboxed plugin on `email:afterSend`, a Block Kit settings page (webhook URLs, subject words, test button), Slack and Discord only, no retries (released as `emdash-v0.1.0` in the EmDash plugin registry).
+
 ## Later
 
 - Submit `noroshi-wp` to the WordPress.org plugin directory.
-- `@noroshi/core` and `noroshi-emdash`.
+- Publish `noroshi-emdash` from GitHub Actions through the registry's release service (by hand so far).
 - Try Teams, Google Chat and Telegram against the real services (implemented, but so far only Slack and Discord are tried).
 - OAuth2 (XOAUTH2) for Gmail / Microsoft 365 (Microsoft 365 is unsupported until then).
 - More notifiers (see notifiers.md, "Candidates for later").

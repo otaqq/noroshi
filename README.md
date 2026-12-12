@@ -4,7 +4,7 @@
 
 Security plugins, cron jobs, and hosting panels love to send alerts by email — and email is exactly where alerts go to be ignored. noroshi picks those messages up and relays them to Slack, Discord, or any webhook, within seconds. Microsoft Teams, Google Chat and Telegram are implemented too, but not yet tried against the real services. (*Noroshi* is Japanese for a signal fire: the beacon lit on a hilltop to warn the next one down the line.)
 
-> **Status:** early. The IMAP watcher (`noroshi`) works and is released from v0.1, the WordPress plugin (`noroshi-wp`) from wp-v0.1.0; the TypeScript packages are planned. See [docs/roadmap.md](docs/roadmap.md).
+> **Status:** early. The IMAP watcher (`noroshi`) works and is released from v0.1, the WordPress plugin (`noroshi-wp`) from wp-v0.1.0, `@noroshi/core` on npm and `noroshi-emdash` in the EmDash plugin registry from 0.1.0. See [docs/roadmap.md](docs/roadmap.md).
 
 ## The family
 
@@ -13,9 +13,9 @@ noroshi is one repository with one configuration model and several front ends, e
 | Component | Path | Language | Catches mail by | Status |
 |---|---|---|---|---|
 | `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | v0.2 |
-| `noroshi-wp` | [wp/noroshi](wp/noroshi) | PHP | Hooking WordPress `wp_mail` | wp-v0.1.0 |
-| `@noroshi/core` | [packages/core](packages/core) | TypeScript | — (library: call `notify()` yourself, e.g. from Astro) | planned |
-| `noroshi-emdash` | [packages/emdash](packages/emdash) | TypeScript | Hooking EmDash `email:afterSend` | planned |
+| `noroshi-wp` | [wp/noroshi](wp/noroshi) | PHP | Hooking WordPress `wp_mail` | wp-v0.1.1 |
+| `@noroshi/core` | [packages/core](packages/core) | TypeScript | — (library: call `notify()` yourself, e.g. from Astro) | [npm](https://www.npmjs.com/package/@noroshi/core) 0.1.0 |
+| `noroshi-emdash` | [packages/emdash](packages/emdash) | TypeScript | Hooking EmDash `email:afterSend` | [registry](https://plugins.emdashcms.com/plugins/@otaqq.bsky.social/noroshi) 0.1.0 |
 
 ```mermaid
 flowchart LR
