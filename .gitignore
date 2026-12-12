@@ -6,3 +6,4 @@ node_modules/
 /out/
 /wp/noroshi/vendor/
 /wp/noroshi/.phpunit.result.cache
+/packages/*/dist/

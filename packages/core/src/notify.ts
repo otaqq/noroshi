@@ -34,9 +34,9 @@ export class ConfigError extends Error {
 }
 
 /**
- * Runs the rules of `config` on `message` and sends it to every notifier they name, one after
- * another, each once. A failed send is reported in the result, not thrown; an invalid `config`
- * throws {@link ConfigError}.
+ * Runs the rules of `config` on `message` and sends it to every notifier they name, all at the
+ * same time, each once, so the whole call takes at most about one timeout. A failed send is
+ * reported in the result, not thrown; an invalid `config` throws {@link ConfigError}.
  */
 export async function notify(config: Config | unknown, message: Message, options: SendOptions = {}): Promise<NotifyResult> {
 	const { notifiers, rules, issues } = parseConfig(config);
@@ -46,16 +46,15 @@ export async function notify(config: Config | unknown, message: Message, options
 	const decision = evaluate(rules, { from: message.from, to, subject: message.subject });
 	const date = typeof message.date === "string" ? message.date : rfc3339(message.date ?? new Date());
 
-	const sent: NotifyResult["sent"] = [];
-	for (const name of decision.notify) {
+	const sent = decision.notify.flatMap((name) => {
 		const notifier = notifiers.get(name);
-		if (notifier === undefined) continue;
+		if (notifier === undefined) return [];
 		// The first matched rule that names this notifier.
 		const rule = rules.find((r) => decision.rules.includes(r.name) && r.notify.includes(name))?.name ?? "";
-		const result = await send(notifier, { title: message.subject, body: message.body ?? "", from: message.from, to, date, rule }, options);
-		sent.push({ notifier: name, rule, result });
-	}
-	return { rules: decision.rules, sent };
+		const notification = { title: message.subject, body: message.body ?? "", from: message.from, to, date, rule };
+		return [send(notifier, notification, options).then((result) => ({ notifier: name, rule, result }))];
+	});
+	return { rules: decision.rules, sent: await Promise.all(sent) };
 }
 
 /** RFC 3339 in UTC, without fractions of a second. */

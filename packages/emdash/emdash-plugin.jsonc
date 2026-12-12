@@ -1,0 +1,23 @@
+{
+	"$schema": "./node_modules/@emdash-cms/plugin-cli/schemas/emdash-plugin.schema.json",
+
+	"slug": "noroshi",
+	"name": "noroshi",
+	// TODO before the first publish: the publisher's Atmosphere DID
+	"publisher": "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
+
+	"license": "MIT",
+	"author": { "name": "otaqq" },
+	"security": { "url": "https://github.com/otaqq/noroshi/security" },
+	"description": "Forward the site's notification mail to Slack and Discord",
+	"keywords": ["email", "notifications", "slack", "discord"],
+	"repo": "https://github.com/otaqq/noroshi",
+
+	"capabilities": ["hooks.email-events:register", "network:request"],
+	"allowedHosts": ["hooks.slack.com", "discord.com", "discordapp.com"],
+	"storage": {},
+
+	"admin": {
+		"pages": [{ "path": "/settings", "label": "noroshi", "icon": "settings" }]
+	}
+}

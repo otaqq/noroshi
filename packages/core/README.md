@@ -30,7 +30,7 @@ const result = await notify(config, {
 ```
 
 - The configuration is the `notifier` and `rule` part of noroshi's [configuration spec](../../docs/config.md), as an object. `notifier` types here: `slack`, `discord`, `webhook` (with optional `headers`).
-- `notify()` throws `ConfigError` (with `issues`) when the configuration is invalid, and never throws for a failed send: each notifier's `result` says `ok`, `error`, `retryable` and `retryAfter`. It makes one attempt per notifier with a 5 s timeout; retrying is up to you.
+- `notify()` throws `ConfigError` (with `issues`) when the configuration is invalid, and never throws for a failed send: each notifier's `result` says `ok`, `error`, `retryable` and `retryAfter`. It sends to the notifiers at the same time, one attempt each with a 5 s timeout; retrying is up to you.
 - `options.fetch` replaces the global `fetch`, such as EmDash's `ctx.http.fetch`; `options.timeoutMs` changes the timeout.
 - Lower-level pieces: `parseConfig()` (check a configuration and get every problem), `evaluate()` (which rules match), `payload()` (the request body for a type), `send()` (one notifier, once).
 

@@ -24,7 +24,7 @@ noroshi/
 │   ├── deploy/           #   systemd unit, Docker Compose example, Helm chart, example config
 │   └── dev/              #   files for local development (IMAP test server config)
 ├── packages/core/        # @noroshi/core (TypeScript library, no runtime dependencies, only `fetch`)
-├── packages/emdash/      # noroshi-emdash (EmDash plugin)
+├── packages/emdash/      # noroshi-emdash (EmDash sandboxed plugin; emdash-plugin.jsonc is its manifest, core is a devDependency so the bundle inlines it)
 ├── wp/noroshi/           # noroshi-wp (WordPress plugin); composer.json is for development tools only
 │   ├── dev/              #   PHP image for development and CI, the screenshot script
 │   └── .wordpress-org/   #   the directory page's icons, banners and screenshots (SVN assets/), not in the zip
@@ -49,9 +49,11 @@ The TypeScript packages:
 
 ```bash
 mise run js-install            # once, and after changing a package.json
-mise run js-test               # Vitest; core runs the shared rules/ and payloads/ fixtures
+mise run js-test               # Vitest; core runs the shared rules/ and payloads/ fixtures, the EmDash plugin runs in EmDash's test host (workerd, no site or database needed)
 mise run js-check              # tsc --noEmit
 ```
+
+In `packages/emdash`, `pnpm bundle` builds and validates the tarball the registry would get (`dist/noroshi-X.Y.Z.tar.gz`); `pnpm dev` rebuilds on save for a local EmDash site.
 
 The WordPress plugin:
 
@@ -96,7 +98,7 @@ Each component is versioned and released independently. The Rust watcher, the ma
 |---|---|---|
 | `noroshi` | `v0.1.0` | GitHub Releases, ghcr.io |
 | `@noroshi/core` | `core-v0.1.0` | npm |
-| `noroshi-emdash` | `emdash-v0.1.0` | npm |
+| `noroshi-emdash` | `emdash-v0.1.0` | the EmDash plugin registry (not npm; the plugin bundles core) |
 | `noroshi-wp` | `wp-v0.1.0` | GitHub Releases; later also the WordPress.org plugin SVN (deploying only `wp/noroshi/`) |
 
 ### Releasing `noroshi`

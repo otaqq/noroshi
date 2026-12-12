@@ -83,3 +83,17 @@ it("an invalid config throws, listing every problem", async () => {
 	expect(err).toBeInstanceOf(ConfigError);
 	expect((err as ConfigError).issues).toEqual(['notifier "x": unknown type "fax"', 'rule "r": unknown notifier "nobody"']);
 });
+
+it("sends to the notifiers at the same time", async () => {
+	let open = 0;
+	let most = 0;
+	const fetch = (async () => {
+		open++;
+		most = Math.max(most, open);
+		await new Promise((r) => setTimeout(r, 20));
+		open--;
+		return new Response("");
+	}) as typeof globalThis.fetch;
+	await notify(config, { from: "a@b", subject: "x" }, { fetch });
+	expect(most).toBe(2);
+});

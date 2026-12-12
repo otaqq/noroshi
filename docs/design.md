@@ -59,6 +59,9 @@ noroshi relays such emails to a chat app quickly, with filtering so that only al
 - On Node.js, EmDash runs sandboxed plugins inside workerd as a child process. So `noroshi-emdash` sees a Workers-like environment everywhere, which is why `@noroshi/core` is `fetch`-only.
 - `email:beforeSend` / `email:afterSend` are non-exclusive middleware hooks — several plugins can observe mail. noroshi uses these.
 - EmDash *system* mail (magic links, invites) skips the observer hooks; only the exclusive `email:deliver` transport sees it. noroshi deliberately does **not** register `email:deliver`, because that would replace the site's real email provider. Consequence: system mail is out of scope for `noroshi-emdash`.
+- `noroshi-emdash` is a sandboxed plugin. It declares `hooks.email-events:register` and `network:request`, with `allowedHosts` limited to `hooks.slack.com`, `discord.com` and `discordapp.com`; so it takes Slack and Discord webhooks only, not the generic `webhook` type, which would need `network:request:unrestricted` and a heavier consent prompt at install.
+- Its settings page is Block Kit returned by the plugin's `admin` route (`plugins:manage`): webhook URLs and subject words, one per line, stored with `ctx.settings` as `notifier` and `rule` lists exactly like `noroshi-wp` builds them (one notifier per URL, one rule per word sending to every notifier, or a single catch-all rule without words), plus a test button. URLs that are not Slack or Discord webhooks are left out with a message.
+- `email:afterSend` runs after the mail is sent, and EmDash stops it at 5 s. The plugin sends to every notifier at the same time with a 4 s timeout, and makes one attempt: a failure is logged (`ctx.log`), not retried. The mail's `From` is not in the hook's event, so notifications have no From.
 
 ### Astro and static site generators
 
