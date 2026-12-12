@@ -2,7 +2,7 @@
  * Notifiers: where notifications go (docs/config.md, `notifier`), and reading a whole
  * configuration.
  */
-import { isObject, Rule, type RuleConfig } from "./rules.ts";
+import { isObject, Rule, type RuleConfig } from "./rules.js";
 
 /** The notifier types @noroshi/core can send to. */
 export const PAYLOAD_TYPES = ["slack", "discord", "webhook"] as const;

@@ -2,19 +2,42 @@
   "name": "@noroshi/core",
   "version": "0.1.0",
   "description": "Forward alert mail to Slack and Discord from any server-side JavaScript runtime",
+  "keywords": [
+    "slack",
+    "discord",
+    "webhook",
+    "email",
+    "notifications"
+  ],
   "license": "MIT",
   "author": "otaqq",
+  "homepage": "https://github.com/otaqq/noroshi/tree/main/packages/core#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/otaqq/noroshi.git",
     "directory": "packages/core"
   },
+  "bugs": "https://github.com/otaqq/noroshi/issues",
   "type": "module",
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

@@ -2,8 +2,8 @@
  * Request bodies for each notifier type (docs/notifiers.md). They match the watcher's and the
  * WordPress plugin's byte for byte, which `fixtures/payloads/` checks.
  */
-import type { NotifierType } from "./notifier.ts";
-import { clean, isBlank, trimEnd, truncate } from "./text.ts";
+import type { NotifierType } from "./notifier.js";
+import { clean, isBlank, trimEnd, truncate } from "./text.js";
 
 /** One notification: a mail that a rule sent to a notifier. */
 export interface Notification {

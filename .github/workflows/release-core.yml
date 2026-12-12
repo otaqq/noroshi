@@ -1,0 +1,50 @@
+name: release-core
+
+# On a tag core-v1.2.3 (or core-v1.2.3-rc.1) of @noroshi/core: tests, then the package on npm by Trusted Publishing
+# (OIDC, no token; npm adds provenance) and a GitHub Release with the same tarball. A pre-release goes to the npm tag
+# "next". A version already on npm is not published again (the first version was published by hand, since npm sets up a
+# Trusted Publisher only for a package that exists). GitHub only.
+on:
+  push:
+    tags: ["core-v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g pnpm@12
+      - name: The tag matches the package version
+        run: |
+          v=$(node -p 'require("./packages/core/package.json").version')
+          test "core-v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, package.json $v" >&2; exit 1; }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @noroshi/core typecheck
+      - run: pnpm --filter @noroshi/core test
+      # pnpm pack builds dist/ and applies publishConfig (exports pointing at dist/); npm publishes that tarball
+      - run: pnpm --filter @noroshi/core pack --pack-destination "$RUNNER_TEMP/out"
+      - name: npm
+        run: |
+          v=${GITHUB_REF_NAME#core-v}
+          if npm view "@noroshi/core@$v" version >/dev/null 2>&1; then echo "@noroshi/core@$v is on npm already"; exit 0; fi
+          tag=latest; case "$GITHUB_REF_NAME" in *-*-*) tag=next ;; esac
+          npm publish "$RUNNER_TEMP"/out/noroshi-core-*.tgz --access public --tag "$tag"
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          pre=; case "$GITHUB_REF_NAME" in *-*-*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --generate-notes $pre \
+            --title "core:${GITHUB_REF_NAME#core-v}" noroshi-core-*.tgz

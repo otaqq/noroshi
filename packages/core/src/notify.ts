@@ -2,9 +2,9 @@
  * `notify()`: one call from a mail to the notifications, for code that sends or receives mail
  * itself (Astro API routes, Node servers, EmDash).
  */
-import { type Config, parseConfig } from "./notifier.ts";
-import { evaluate } from "./rules.ts";
-import { type SendOptions, type SendResult, send } from "./send.ts";
+import { type Config, parseConfig } from "./notifier.js";
+import { evaluate } from "./rules.js";
+import { type SendOptions, type SendResult, send } from "./send.js";
 
 /** A mail to forward. */
 export interface Message {

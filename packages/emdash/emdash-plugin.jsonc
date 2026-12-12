@@ -3,8 +3,8 @@
 
 	"slug": "noroshi",
 	"name": "noroshi",
-	// TODO before the first publish: the publisher's Atmosphere DID
-	"publisher": "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
+	// otaqq.bsky.social
+	"publisher": "did:plc:fn6jwpk44vejhjuguqgeiia2",
 
 	"license": "MIT",
 	"author": { "name": "otaqq" },

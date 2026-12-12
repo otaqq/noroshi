@@ -114,6 +114,14 @@ Each component is versioned and released independently. The Rust watcher, the ma
 
 The tag pattern `v*.*.*` matches only tags that start with `v`, so the other components' prefixed tags (`wp-v…`, `core-v…`, `emdash-v…`) do not start this release. Archives are named `noroshi-vX.Y.Z-<target>.tar.gz`.
 
+### Releasing `@noroshi/core`
+
+1. Set `version` in `packages/core/package.json` and commit.
+2. Push a tag `core-vX.Y.Z` (or `core-vX.Y.Z-rc.N`). `.github/workflows/release-core.yml` then, on GitHub only: checks that the tag matches `package.json`, type checks and tests the package, packs it with `pnpm pack` (which builds `dist/` with `tsconfig.build.json` and swaps in `publishConfig.exports`, pointing at `dist/` instead of the TypeScript sources the workspace uses), publishes that tarball to npm with Trusted Publishing, and creates the GitHub Release `core:X.Y.Z` with the same tarball. A pre-release goes to the npm dist-tag `next`.
+3. npm side: the `noroshi` organization owns the `@noroshi` scope. npm sets up a Trusted Publisher only in the settings of a package that exists, so 0.1.0 was published by hand (`pnpm pack`, then `npm publish` of the tarball), and the workflow skips a version that is on npm already. The Trusted Publisher (Packages → `@noroshi/core` → Settings → Trusted publishing: GitHub Actions, `otaqq`, `noroshi`, `release-core.yml`) expires unless a publish uses it within 2 days, so add it just before pushing the next tag. No token is stored; npm adds provenance.
+
+Inside `src/`, relative imports end in `.js`, so the emitted JavaScript and declarations resolve as they are.
+
 ### CI
 
 - `ci.yml` (push to `main`, pull requests, by hand): format, clippy and tests; the IMAP tests against Dovecot; the image (starts, keeps retrying a mailbox that refuses connections, answers its health check, stops with status 0 on SIGTERM); the Helm chart (versions match `Cargo.toml`, lint, rendered manifests checked with kubeconform, installed on a kind cluster with the image just built and the health check run in the Pod); the WordPress plugin (PHPUnit on PHP 7.4, 8.3 and 8.5, coding standards and PHPStan on 7.4, E2E in wp-env); the TypeScript packages (`pnpm -r typecheck` and `pnpm -r test` on a frozen lockfile); tests and the image on native arm64 (GitHub only).

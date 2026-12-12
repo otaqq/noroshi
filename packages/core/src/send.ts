@@ -3,9 +3,9 @@
  * It makes one attempt; whether and when to retry is up to the caller, from `retryable` and
  * `retryAfter`.
  */
-import type { Notifier } from "./notifier.ts";
-import { type Notification, payload } from "./payload.ts";
-import { clean, truncate } from "./text.ts";
+import type { Notifier } from "./notifier.js";
+import { type Notification, payload } from "./payload.js";
+import { clean, truncate } from "./text.js";
 
 /** The outcome of one attempt. */
 export interface SendResult {
