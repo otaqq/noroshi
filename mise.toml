@@ -1,6 +1,7 @@
 [tools]
 rust = "1.99"
 node = "26"
+pnpm = "12"
 
 [tasks.imap-up]
 description = "Start Dovecot for the IMAP tests (IMAP on 127.0.0.1:3143, any user, password pw)"
@@ -96,3 +97,16 @@ run = "docker run --rm -u $(id -u):$(id -g) -v $PWD:/app -w /app/wp/noroshi noro
 description = "WordPress Coding Standards and PHPStan for the plugin"
 depends = ["wp-image"]
 run = "docker run --rm -u $(id -u):$(id -g) -v $PWD:/app -w /app/wp/noroshi noroshi-wp-php:${PHP_VERSION:-7.4} composer lint"
+
+# TypeScript packages (packages/*): a pnpm workspace
+[tasks.js-install]
+description = "Install the TypeScript packages' dependencies"
+run = "pnpm install"
+
+[tasks.js-test]
+description = "Tests of every TypeScript package"
+run = "pnpm -r test"
+
+[tasks.js-check]
+description = "Type check of every TypeScript package"
+run = "pnpm -r typecheck"

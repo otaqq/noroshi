@@ -98,7 +98,7 @@ The watcher never sets `\Seen`: messages are fetched with `BODY.PEEK[]`. The onl
 | `chat_id` | string | `telegram` | |
 | `headers` | table | no | `webhook` only: extra HTTP headers. |
 
-Per-type details: [notifiers.md](notifiers.md). `noroshi-wp` has `slack`, `discord` and `webhook` so far.
+Per-type details: [notifiers.md](notifiers.md). `noroshi-wp` and `@noroshi/core` have `slack`, `discord` and `webhook` so far; `noroshi-emdash` offers `slack` and `discord`.
 
 Every secret-bearing field `X` also accepts `X_env`, naming an environment variable to read it from; give exactly one of the two. An environment variable that is unset or empty is an error. Plugins store secrets in their own settings storage instead.
 
@@ -111,7 +111,7 @@ Every secret-bearing field `X` also accepts `X_env`, naming an environment varia
 | `from` | string | no | Case-insensitive substring match on the From address. |
 | `to` | string | no | Case-insensitive substring match on any To/Cc address. |
 | `subject` | string | no | Case-insensitive substring match. |
-| `subject_regex` | string | no | Regex match, case-sensitive unless the pattern uses `(?i)`. Wins over `subject` if both set. The watcher uses Rust's `regex` and the WordPress plugin PCRE (in UTF-8 mode, with Unicode `\w`, `\d` and `\b`): keep to what both accept — classes, groups, alternation, anchors, repetition, `(?i)` — and avoid look-around and backreferences, which only PCRE has. |
+| `subject_regex` | string | no | Regex match, case-sensitive unless the pattern uses `(?i)`. Wins over `subject` if both set. The watcher uses Rust's `regex`, the WordPress plugin PCRE (in UTF-8 mode, with Unicode `\w`, `\d` and `\b`) and `@noroshi/core` JavaScript's `RegExp` (with the `u` flag; `\w`, `\d` and `\b` are ASCII only there). Keep to what all three accept — classes, groups, alternation, anchors, repetition, and `(?i)`, `(?s)`, `(?m)` only at the very start of the pattern (JavaScript has no inline flags, so core turns those into `RegExp` flags) — and avoid look-around and backreferences, which Rust lacks. |
 | `notify` | array of string | yes | Notifier names. Empty array = drop the message. |
 | `continue` | bool | no | Default `false`. If `true`, keep evaluating later rules after a match. |
 | `delete` | string | no | Watcher only. `"trash"`: move the message to the trash folder. `"expunge"`: delete it permanently. Omitted: leave the message alone. |

@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+
+# Install scripts that may run: the EmDash plugin's toolchain needs these two
+allowBuilds:
+  esbuild: true
+  workerd: true

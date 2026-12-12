@@ -11,7 +11,7 @@ mise install
 | Tool | Used by |
 |---|---|
 | Rust | `crates/noroshi` |
-| Node.js | `packages/*` |
+| Node.js, pnpm | `packages/*`, a pnpm workspace (`pnpm-workspace.yaml`, `package.json` at the root) |
 | PHP, Composer | `wp/noroshi`, in a container (`wp/noroshi/dev/Dockerfile`, PHP 7.4 by default) started by the `wp-*` tasks, so the host needs only Docker |
 
 ## Repository layout
@@ -23,7 +23,7 @@ noroshi/
 │   ├── Dockerfile        #   container image (static musl binary on scratch); build context is the repository root
 │   ├── deploy/           #   systemd unit, Docker Compose example, Helm chart, example config
 │   └── dev/              #   files for local development (IMAP test server config)
-├── packages/core/        # @noroshi/core (TypeScript library)
+├── packages/core/        # @noroshi/core (TypeScript library, no runtime dependencies, only `fetch`)
 ├── packages/emdash/      # noroshi-emdash (EmDash plugin)
 ├── wp/noroshi/           # noroshi-wp (WordPress plugin); composer.json is for development tools only
 │   ├── dev/              #   PHP image for development and CI, the screenshot script
@@ -32,6 +32,7 @@ noroshi/
 ├── docs/                 # shared specs and design
 ├── fixtures/             # shared test fixtures run by every implementation
 │   ├── rules/            #   rule matching cases (JSON)
+│   ├── payloads/         #   notifier request bodies (JSON)
 │   └── mail/             #   raw mail (.eml, CRLF kept by .gitattributes) and expected fields (JSON)
 └── tmp/                  # local scratch, not tracked
 ```
@@ -43,6 +44,14 @@ cargo test                 # unit tests, including the shared fixtures
 ```
 
 The shared fixtures in `fixtures/` are language-neutral JSON, run by every implementation: `rules/` (which rules match and what they notify), `mail/` (decoding, watcher only) and `payloads/` (the request body each notifier type sends for a notification). In `payloads/`, a long string may be written as `{"repeat": "…", "times": n}`, and the `expect` bodies are generated from the Rust implementation: after changing a payload or adding a case, run `NOROSHI_BLESS=1 cargo test -p noroshi shared_payload_fixtures` and review the diff.
+
+The TypeScript packages:
+
+```bash
+mise run js-install            # once, and after changing a package.json
+mise run js-test               # Vitest; core runs the shared rules/ and payloads/ fixtures
+mise run js-check              # tsc --noEmit
+```
 
 The WordPress plugin:
 
