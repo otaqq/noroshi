@@ -3,6 +3,7 @@
 !Cargo.lock
 !crates/
 !fixtures/
+!images/icon.svg
 !bin/
 crates/*/Dockerfile*
 crates/*/deploy/

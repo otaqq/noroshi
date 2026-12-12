@@ -1,6 +1,6 @@
 //! The watcher's HTTP listener (`[web]`): the status page at `/`, resending
-//! a failed notification (`POST /resend/{id}`), and `/healthz` for health
-//! checks.
+//! a failed notification (`POST /resend/{id}`), `/healthz` for health checks,
+//! and the page's icon at `/favicon.svg`.
 //!
 //! The listener has no authentication; it binds to loopback by default.
 //! Cross-site POSTs are refused, so another web page open in the same browser
@@ -21,6 +21,9 @@ use tokio::net::TcpListener;
 use crate::resend::Resender;
 use crate::status::{Connection, Resend, Status};
 use crate::watch::Connector;
+
+/// The icon shared by noroshi's packages, served as the pages' favicon.
+const FAVICON: &str = include_str!("../../../images/icon.svg");
 
 /// How long `noroshi healthcheck` waits for `/healthz`.
 pub const HEALTHCHECK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -51,6 +54,7 @@ pub fn router<C: Connector + 'static>(app: Arc<App<C>>) -> Router {
         .route("/", get(page::<C>))
         .route("/resend/{id}", post(resend::<C>))
         .route("/healthz", get(healthz))
+        .route("/favicon.svg", get(favicon))
         .with_state(app)
 }
 
@@ -102,6 +106,17 @@ fn same_origin(headers: &HeaderMap) -> bool {
 /// `GET /healthz`: 200 while the process serves requests.
 async fn healthz() -> &'static str {
     "ok\n"
+}
+
+/// `GET /favicon.svg`: [`FAVICON`].
+async fn favicon() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml"),
+            (header::CACHE_CONTROL, "max-age=86400"),
+        ],
+        FAVICON,
+    )
 }
 
 /// Serves [`router`] on `listener` until the task is dropped.
@@ -218,6 +233,7 @@ fn render(status: &Status, now: SystemTime) -> String {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="{RELOAD_SECS}">
 <title>noroshi</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
 body {{ font-family: system-ui, sans-serif; margin: 1.5rem; color: #222; background: #fff; }}
 table {{ border-collapse: collapse; }}
@@ -901,6 +917,32 @@ mod tests {
             .unwrap();
         assert_eq!(response.status().as_u16(), 200);
         assert_eq!(response.text().await.unwrap(), "ok\n");
+    }
+
+    #[tokio::test]
+    async fn serves_the_shared_icon_as_the_favicon() {
+        let addr = start().await;
+        let response = client()
+            .get(format!("http://{addr}/favicon.svg"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), 200);
+        assert_eq!(
+            response.headers()["content-type"].to_str().unwrap(),
+            "image/svg+xml"
+        );
+        assert!(response.text().await.unwrap().starts_with("<svg"));
+
+        let page = client()
+            .get(format!("http://{addr}/"))
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert!(page.contains(r#"<link rel="icon" href="favicon.svg" type="image/svg+xml">"#));
     }
 
     #[tokio::test]
