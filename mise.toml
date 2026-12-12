@@ -68,6 +68,25 @@ run = [
   "npx -y @wordpress/env run cli wp plugin check noroshi --exclude-directories=vendor,tests,dev,e2e,node_modules --exclude-files=composer.json,composer.lock,phpcs.xml.dist,phpstan.neon.dist,phpunit-wp.xml.dist,phpunit.xml.dist,README.md,.wp-env.json,.phpunit.result.cache",
 ]
 
+[tasks.wp-assets]
+description = "WordPress.org icons and banners in wp/noroshi/.wordpress-org/ from the shared images/ (needs rsvg-convert, from librsvg)"
+run = [
+  "mkdir -p wp/noroshi/.wordpress-org",
+  "rsvg-convert -w 128 -h 128 images/icon.svg -o wp/noroshi/.wordpress-org/icon-128x128.png",
+  "rsvg-convert -w 256 -h 256 images/icon.svg -o wp/noroshi/.wordpress-org/icon-256x256.png",
+  "rsvg-convert -w 772 -h 250 images/banner.svg -o wp/noroshi/.wordpress-org/banner-772x250.png",
+  "rsvg-convert -w 1544 -h 500 images/banner.svg -o wp/noroshi/.wordpress-org/banner-1544x500.png",
+]
+
+[tasks.wp-screenshot]
+description = "WordPress.org screenshot of the settings page in wp/noroshi/.wordpress-org/ (needs wp-env-start and Chrome, CHROME=path); it replaces the wp-env site's noroshi settings and clears them"
+dir = "wp/noroshi"
+run = [
+  "npx -y @wordpress/env run cli wp plugin deactivate plugin-check --quiet || true",
+  "npx -y -p playwright-core@1 -c 'NODE_PATH=$(dirname \"$(dirname \"$(command -v playwright-core)\")\") node dev/screenshot.cjs .wordpress-org/screenshot-1.png'",
+  "npx -y @wordpress/env run cli wp option delete noroshi_settings --quiet || true",
+]
+
 [tasks.wp-fix]
 description = "Fix what the WordPress Coding Standards can fix by themselves"
 depends = ["wp-image"]

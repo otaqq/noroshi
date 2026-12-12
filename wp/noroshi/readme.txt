@@ -29,6 +29,10 @@ noroshi sends notifications only to the services you configure, and only for mai
 * Discord, through the channel webhook URL you enter. [Terms of service](https://discord.com/terms), [privacy policy](https://discord.com/privacy).
 * A webhook: any URL you enter, run by you or by a service you choose.
 
+== Screenshots ==
+
+1. Settings → noroshi: the webhook URLs to notify and the words the subject must contain.
+
 == Changelog ==
 
 = 0.1.1 =

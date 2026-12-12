@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1544" height="500" viewBox="0 0 1544 500">
+  <rect width="1544" height="500" fill="#1e2a38"/>
+  <g transform="translate(150 40) scale(1.65)">
+    <g fill="#e9eef3">
+      <circle cx="124" cy="138" r="13" opacity="0.95"/>
+      <g opacity="0.8">
+        <circle cx="128" cy="98" r="17"/>
+        <circle cx="144" cy="94" r="14"/>
+      </g>
+      <g opacity="0.6">
+        <circle cx="136" cy="50" r="22"/>
+        <circle cx="160" cy="44" r="19"/>
+        <circle cx="176" cy="56" r="13"/>
+      </g>
+    </g>
+    <path d="M128 218 c-19 0 -30 -11 -30 -26 c0 -13 9 -20 15 -31 c3 8 7 12 12 13 c-2 -11 3 -22 12 -29 c0 13 21 24 21 46 c0 16 -11 27 -30 27 z" fill="#f2711c"/>
+    <path d="M128 218 c-9 0 -15 -6 -15 -14 c0 -8 6 -12 9 -19 c4 7 21 9 21 21 c0 7 -6 12 -15 12 z" fill="#ffc53d"/>
+    <rect x="82" y="214" width="92" height="13" rx="6.5" fill="#8a5a3b"/>
+  </g>
+  <g font-family="Noto Sans, DejaVu Sans, sans-serif" fill="#e9eef3">
+    <text x="640" y="250" font-size="132" font-weight="700" letter-spacing="2">noroshi</text>
+    <text x="646" y="330" font-size="44" fill="#aebccb">Alert mail, forwarded to your chat</text>
+  </g>
+</svg>

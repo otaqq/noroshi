@@ -26,7 +26,9 @@ noroshi/
 ├── packages/core/        # @noroshi/core (TypeScript library)
 ├── packages/emdash/      # noroshi-emdash (EmDash plugin)
 ├── wp/noroshi/           # noroshi-wp (WordPress plugin); composer.json is for development tools only
-│   └── dev/              #   PHP image for development and CI
+│   ├── dev/              #   PHP image for development and CI, the screenshot script
+│   └── .wordpress-org/   #   the directory page's icons, banners and screenshots (SVN assets/), not in the zip
+├── images/               # icon.svg and banner.svg shared by every package (the watcher's favicon, the plugin pages)
 ├── docs/                 # shared specs and design
 ├── fixtures/             # shared test fixtures run by every implementation
 │   ├── rules/            #   rule matching cases (JSON)
@@ -52,6 +54,8 @@ mise run wp-lint               # coding standards and PHPStan
 mise run wp-env-start          # WordPress with the plugin at http://localhost:8888/wp-admin (admin / password); wp-env-stop stops it
 mise run wp-e2e                # E2E on the wp-env tests site (:8889): a password reset mail in a real web request is forwarded to e2e/receiver/
 mise run wp-i18n               # after changing a translatable string: regenerate languages/noroshi.pot, edit languages/noroshi-ja.po, run again for the .mo
+mise run wp-assets             # after changing images/: regenerate the icons and banners in .wordpress-org/ (needs rsvg-convert)
+mise run wp-screenshot         # retake .wordpress-org/screenshot-1.png of the settings page (needs wp-env-start and Chrome)
 mise run wp-plugin-check       # Plugin Check on the files the zip ships; the WordPress.org submission runs the same checks. Errors block it, warnings do not
 mise run wp-fix                # fix what the coding standards can fix by themselves
 PHP_VERSION=8.5 mise run wp-test
