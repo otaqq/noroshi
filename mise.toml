@@ -110,3 +110,15 @@ run = "pnpm -r test"
 [tasks.js-check]
 description = "Type check of every TypeScript package"
 run = "pnpm -r typecheck"
+
+[tasks.emdash-assets]
+description = "EmDash registry icon and banner in packages/emdash/assets/ from the shared images/ (needs rsvg-convert, from librsvg)"
+run = [
+  "rsvg-convert -w 256 -h 256 images/icon.svg -o packages/emdash/assets/icon.png",
+  "rsvg-convert -w 1544 -h 500 images/banner.svg -o packages/emdash/assets/banner.png",
+]
+
+[tasks.emdash-screenshot]
+description = "EmDash registry screenshot of the settings page (needs a local EmDash dev site with the plugin at http://127.0.0.1:4321, or SITE=url, and Chrome, CHROME=path)"
+dir = "packages/emdash"
+run = "npx -y -p playwright-core@1 -c 'NODE_PATH=$(dirname \"$(dirname \"$(command -v playwright-core)\")\") node dev/screenshot.cjs assets/screenshot-1.png ${SITE:-http://127.0.0.1:4321}'"

@@ -25,6 +25,8 @@ noroshi/
 │   └── dev/              #   files for local development (IMAP test server config)
 ├── packages/core/        # @noroshi/core (TypeScript library, no runtime dependencies, only `fetch`)
 ├── packages/emdash/      # noroshi-emdash (EmDash sandboxed plugin; emdash-plugin.jsonc is its manifest, core is a devDependency so the bundle inlines it)
+│   ├── assets/           #   the registry listing's icon, banner and screenshot
+│   └── dev/              #   the screenshot script
 ├── wp/noroshi/           # noroshi-wp (WordPress plugin); composer.json is for development tools only
 │   ├── dev/              #   PHP image for development and CI, the screenshot script
 │   └── .wordpress-org/   #   the directory page's icons, banners and screenshots (SVN assets/), not in the zip
@@ -121,6 +123,16 @@ The tag pattern `v*.*.*` matches only tags that start with `v`, so the other com
 3. npm side: the `noroshi` organization owns the `@noroshi` scope. npm sets up a Trusted Publisher only in the settings of a package that exists, so 0.1.0 was published by hand (`pnpm pack`, then `npm publish` of the tarball), and the workflow skips a version that is on npm already. The Trusted Publisher (Packages → `@noroshi/core` → Settings → Trusted publishing: GitHub Actions, `otaqq`, `noroshi`, `release-core.yml`) expires unless a publish uses it within 2 days, so add it just before pushing the next tag. No token is stored; npm adds provenance.
 
 Inside `src/`, relative imports end in `.js`, so the emitted JavaScript and declarations resolve as they are.
+
+### Releasing `noroshi-emdash`
+
+1. Set `version` in `packages/emdash/package.json` (the manifest takes it from there) and commit.
+2. In `packages/emdash`, once per machine: `pnpm run login -- otaqq.bsky.social` (atproto OAuth in the browser; the manifest's `publisher` is that account's DID). Then `pnpm run publish`: it builds and validates the bundle, uploads it and the listing images of `release.artifacts` to the account's PDS, and creates the release record in the registry. Versions are immutable.
+3. Push a tag `emdash-vX.Y.Z` to mark the commit.
+
+So far releases are published by hand. The registry can also publish from GitHub Actions (`pnpm run release:setup` generates a workflow), with a passkey, a delegation to its release service and an approved workflow; its workflow reads tags `<slug>@<version>`, so it would need adapting to `emdash-v*`.
+
+The listing images live in `packages/emdash/assets/`: `mise run emdash-assets` renders the icon and banner from `images/`, and `mise run emdash-screenshot` retakes the settings page on a local EmDash dev site with the plugin installed (a site made with `npm create emdash@latest` for Node, with `@emdash-cms/sandbox-workerd` as `sandboxRunner` and the plugin in `sandboxed`).
 
 ### CI
 

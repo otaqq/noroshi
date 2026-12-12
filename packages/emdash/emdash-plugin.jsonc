@@ -19,5 +19,14 @@
 
 	"admin": {
 		"pages": [{ "path": "/settings", "label": "noroshi", "icon": "settings" }]
+	},
+
+	// The registry listing's images: mise run emdash-assets, mise run emdash-screenshot
+	"release": {
+		"artifacts": {
+			"icon": { "file": "assets/icon.png" },
+			"banner": { "file": "assets/banner.png" },
+			"screenshots": [{ "file": "assets/screenshot-1.png" }]
+		}
 	}
 }
