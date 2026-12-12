@@ -1,0 +1,32 @@
+name: release-emdash
+
+# On a tag emdash-v1.2.3 (or emdash-v1.2.3-rc.1) of noroshi-emdash: a GitHub Release pointing at the EmDash plugin
+# registry. The plugin is published to the registry by hand (pnpm run publish) and installed from there, so no tarball
+# is attached: one rebuilt here need not match the registry's checksum. GitHub only.
+on:
+  push:
+    tags: ["emdash-v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag matches the plugin version
+        run: |
+          v=$(node -p 'require("./packages/emdash/package.json").version')
+          test "emdash-v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, package.json $v" >&2; exit 1; }
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pre=; case "$GITHUB_REF_NAME" in *-*-*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --generate-notes $pre \
+            --title "emdash:${GITHUB_REF_NAME#emdash-v}" \
+            --notes "Install noroshi from the EmDash plugin registry: https://plugins.emdashcms.com/plugins/@otaqq.bsky.social/noroshi"

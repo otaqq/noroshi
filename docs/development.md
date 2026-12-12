@@ -128,7 +128,7 @@ Inside `src/`, relative imports end in `.js`, so the emitted JavaScript and decl
 
 1. Set `version` in `packages/emdash/package.json` (the manifest takes it from there) and commit.
 2. In `packages/emdash`, once per machine: `pnpm run login -- otaqq.bsky.social` (atproto OAuth in the browser; the manifest's `publisher` is that account's DID). Then `pnpm run publish`: it builds and validates the bundle, uploads it and the listing images of `release.artifacts` to the account's PDS, and creates the release record in the registry. Versions are immutable.
-3. Push a tag `emdash-vX.Y.Z` to mark the commit.
+3. Push a tag `emdash-vX.Y.Z` on the published commit, once the registry has checked the release (`pnpm exec emdash-plugin info otaqq.bsky.social noroshi --version X.Y.Z`). `.github/workflows/release-emdash.yml` checks that the tag matches `package.json` and creates the GitHub Release `emdash:X.Y.Z`, pointing at the registry page. No tarball is attached: the registry verifies its own checksum, and one rebuilt in CI need not match it.
 
 So far releases are published by hand. The registry can also publish from GitHub Actions (`pnpm run release:setup` generates a workflow), with a passkey, a delegation to its release service and an approved workflow; its workflow reads tags `<slug>@<version>`, so it would need adapting to `emdash-v*`.
 
