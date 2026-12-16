@@ -24,7 +24,7 @@ jobs:
       - name: Zip
         run: |
           mkdir -p out/noroshi
-          cp -r wp/noroshi/noroshi.php wp/noroshi/src wp/noroshi/languages wp/noroshi/readme.txt wp/noroshi/LICENSE out/noroshi/
+          cp -r wp/noroshi/noroshi.php wp/noroshi/src wp/noroshi/readme.txt wp/noroshi/LICENSE out/noroshi/
           cd out
           zip -r "noroshi-$GITHUB_REF_NAME.zip" noroshi
           sha256sum "noroshi-$GITHUB_REF_NAME.zip" > SHA256SUMS

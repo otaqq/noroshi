@@ -8,6 +8,9 @@
 namespace Noroshi\Tests\WordPress;
 
 use Noroshi\AdminPage;
+use Noroshi\Notification;
+use Noroshi\RetryQueue;
+use Noroshi\SendResult;
 use Noroshi\Settings;
 use WP_UnitTestCase;
 
@@ -16,6 +19,7 @@ final class AdminPageTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		delete_option( Settings::OPTION );
+		delete_option( RetryQueue::OPTION );
 	}
 
 	public function test_the_type_comes_from_the_url(): void {
@@ -26,19 +30,21 @@ final class AdminPageTest extends WP_UnitTestCase {
 	}
 
 	public function test_saving_stores_notifiers_and_one_rule_per_word(): void {
-		$errors = AdminPage::save( "https://hooks.slack.com/services/T/B/x\r\n\r\nhttps://discord.com/api/webhooks/1/x\n", "Wordfence\n  UpdraftPlus \n" );
+		$errors  = AdminPage::save( "https://hooks.slack.com/services/T/B/x\r\n\r\nhttps://discord.com/api/webhooks/1/x\n", "Wordfence\n  UpdraftPlus \n" );
+		$slack   = 'slack-' . substr( hash( 'sha256', 'https://hooks.slack.com/services/T/B/x' ), 0, 12 );
+		$discord = 'discord-' . substr( hash( 'sha256', 'https://discord.com/api/webhooks/1/x' ), 0, 12 );
 
 		$this->assertSame( array(), $errors );
 		$this->assertSame(
 			array(
 				'notifier' => array(
 					array(
-						'name' => 'slack-1',
+						'name' => $slack,
 						'type' => 'slack',
 						'url'  => 'https://hooks.slack.com/services/T/B/x',
 					),
 					array(
-						'name' => 'discord-2',
+						'name' => $discord,
 						'type' => 'discord',
 						'url'  => 'https://discord.com/api/webhooks/1/x',
 					),
@@ -47,12 +53,12 @@ final class AdminPageTest extends WP_UnitTestCase {
 					array(
 						'name'    => 'Wordfence',
 						'subject' => 'Wordfence',
-						'notify'  => array( 'slack-1', 'discord-2' ),
+						'notify'  => array( $slack, $discord ),
 					),
 					array(
 						'name'    => 'UpdraftPlus',
 						'subject' => 'UpdraftPlus',
-						'notify'  => array( 'slack-1', 'discord-2' ),
+						'notify'  => array( $slack, $discord ),
 					),
 				),
 				'words'    => array( 'Wordfence', 'UpdraftPlus' ),
@@ -61,6 +67,66 @@ final class AdminPageTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( array( 'https://hooks.slack.com/services/T/B/x', 'https://discord.com/api/webhooks/1/x' ), AdminPage::urls() );
 		$this->assertSame( array( 'Wordfence', 'UpdraftPlus' ), AdminPage::words() );
+	}
+
+	public function test_a_notifier_keeps_its_name_when_others_move_or_go(): void {
+		AdminPage::save( "https://a.example.com/hook\nhttps://b.example.com/hook", '' );
+		$before = $this->names();
+
+		AdminPage::save( "https://b.example.com/hook\nhttps://c.example.com/hook", '' );
+		$after = $this->names();
+
+		$this->assertSame( $before['https://b.example.com/hook'], $after['https://b.example.com/hook'] );
+		$this->assertNotContains( $before['https://a.example.com/hook'], $after, 'a removed URL\'s name is not reused' );
+	}
+
+	public function test_a_queued_retry_never_goes_to_another_url(): void {
+		AdminPage::save( "https://a.example.com/hook\nhttps://b.example.com/hook", '' );
+		$a = array_keys( Settings::load()->notifiers )[0];
+		RetryQueue::add( $a, new Notification( 'alert', 'Body', '', array(), null, 'all' ), new SendResult( false, 'HTTP 500', true ), 1700000000 );
+		$urls = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, array $args, string $url ) use ( &$urls ) {
+				$urls[] = $url;
+				return array(
+					'headers'  => array(),
+					'body'     => '',
+					'response' => array(
+						'code'    => 200,
+						'message' => '',
+					),
+					'cookies'  => array(),
+				);
+			},
+			10,
+			3
+		);
+
+		AdminPage::save( 'https://b.example.com/hook', '' );
+		RetryQueue::run( 1700000060 );
+
+		$this->assertSame( array(), $urls, 'the retry for the removed URL is dropped, not sent to the one now first' );
+		$this->assertSame( array(), RetryQueue::entries() );
+	}
+
+	public function test_the_same_url_twice_is_kept_once(): void {
+		AdminPage::save( "https://example.com/hook\nhttps://example.com/hook", '' );
+		$this->assertSame( array( 'https://example.com/hook' ), AdminPage::urls() );
+		$this->assertSame( array_keys( Settings::load()->notifiers ), Settings::load()->rules[0]->notify );
+	}
+
+	/**
+	 * The stored notifiers' names by URL.
+	 *
+	 * @return array<string, string>
+	 */
+	private function names(): array {
+		$names = array();
+		foreach ( Settings::load()->notifiers as $name => $notifier ) {
+			$names[ (string) $notifier->url ] = (string) $name;
+		}
+		return $names;
 	}
 
 	public function test_no_words_forwards_all_mail(): void {

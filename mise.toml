@@ -53,14 +53,6 @@ run = "npx -y @wordpress/env stop"
 description = "E2E on the wp-env tests site: a password reset mail is forwarded to a local receiver (needs wp-env-start)"
 run = "wp/noroshi/e2e/run.sh"
 
-[tasks.wp-i18n]
-description = "Regenerate languages/noroshi.pot from the code and the .mo files from the .po files (needs wp-env-start)"
-dir = "wp/noroshi"
-run = [
-  "npx -y @wordpress/env run cli --env-cwd=wp-content/plugins/noroshi wp i18n make-pot . languages/noroshi.pot --exclude=vendor,tests,dev",
-  "npx -y @wordpress/env run cli --env-cwd=wp-content/plugins/noroshi wp i18n make-mo languages",
-]
-
 [tasks.wp-plugin-check]
 description = "Plugin Check (the WordPress.org directory's checks) on the files the release zip ships (needs wp-env-start)"
 dir = "wp/noroshi"

@@ -4,7 +4,7 @@ Tags: notifications, slack, discord, email, alerts
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.1.1
+Stable tag: 0.1.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -34,6 +34,11 @@ noroshi sends notifications only to the services you configure, and only for mai
 1. Settings → noroshi: the webhook URLs to notify and the words the subject must contain.
 
 == Changelog ==
+
+= 0.1.2 =
+* Fix: a queued retry could go to another webhook URL after the URLs were reordered or one was removed. Webhooks are now named after their URL.
+* Notifications are sent with wp_safe_remote_post(), so private and loopback addresses are refused.
+* Translations are no longer bundled; WordPress.org provides them.
 
 = 0.1.1 =
 * Tested up to WordPress 7.2.

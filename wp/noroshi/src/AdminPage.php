@@ -12,6 +12,9 @@ namespace Noroshi;
  * URL, others get the generic webhook body) and the subject words that pick
  * the mail to forward (none: all mail). Stored as the notifier and rule
  * tables of config.md, plus the words as typed. Administrators only.
+ *
+ * A notifier is named after its URL, so the name a queued retry holds can
+ * never come to mean another URL when URLs are reordered or removed.
  */
 final class AdminPage {
 
@@ -61,6 +64,16 @@ final class AdminPage {
 	}
 
 	/**
+	 * The notifier name for a webhook URL: its type and a hash of the URL.
+	 *
+	 * @param string $url The URL.
+	 * @return string
+	 */
+	public static function name_of( string $url ): string {
+		return self::type_of( $url ) . '-' . substr( hash( 'sha256', $url ), 0, 12 );
+	}
+
+	/**
 	 * Stores the form's values; returns what was left out and why.
 	 *
 	 * @param string $urls  Webhook URLs, one per line.
@@ -71,10 +84,9 @@ final class AdminPage {
 		$errors    = array();
 		$notifiers = array();
 		foreach ( self::lines( $urls ) as $url ) {
-			$type   = self::type_of( $url );
 			$config = array(
-				'name' => $type . '-' . ( count( $notifiers ) + 1 ),
-				'type' => $type,
+				'name' => self::name_of( $url ),
+				'type' => self::type_of( $url ),
 				'url'  => $url,
 			);
 			if ( null === Notifier::from_array( $config, new Issues() ) ) {
@@ -82,8 +94,9 @@ final class AdminPage {
 				$errors[] = sprintf( __( 'Not an http or https URL, left out: %s', 'noroshi' ), $url );
 				continue;
 			}
-			$notifiers[] = $config;
+			$notifiers[ $config['name'] ] = $config;
 		}
+		$notifiers = array_values( $notifiers );
 
 		$words = self::lines( $words );
 		$names = array_column( $notifiers, 'name' );

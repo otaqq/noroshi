@@ -46,7 +46,9 @@ final class Sender {
 	}
 
 	/**
-	 * A sender that posts with the WordPress HTTP API.
+	 * A sender that posts with the WordPress HTTP API, to safe URLs only
+	 * (wp_safe_remote_post(): no private or loopback addresses, other than
+	 * the site's own host).
 	 *
 	 * @return self
 	 */
@@ -57,7 +59,7 @@ final class Sender {
 				if ( false === $json ) {
 					return 'cannot encode the notification as JSON';
 				}
-				$response = wp_remote_post(
+				$response = wp_safe_remote_post(
 					$url,
 					array(
 						'headers'    => $headers,
