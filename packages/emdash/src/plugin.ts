@@ -55,7 +55,7 @@ const plugin: SandboxedPlugin = {
 export default plugin;
 
 async function save(ctx: PluginContext, urls: string, words: string): Promise<Notice[]> {
-	const { stored, leftOut } = build(urls, words);
+	const { stored, leftOut } = await build(urls, words);
 	await ctx.settings.set(SETTINGS_KEY, stored);
 	return [
 		{ ok: true, message: "Settings saved." },

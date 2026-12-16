@@ -20,35 +20,53 @@ describe("typeOf", () => {
 	});
 });
 
+/** The name the WordPress plugin gives the same URL: its type and the first 12 hex digits of its SHA-256. */
+const SLACK_NAME = "slack-46e1e49dd424";
+const DISCORD_NAME = "discord-3f69c0d96303";
+
 describe("build", () => {
-	it("one notifier per URL and one rule per word, all to every notifier", () => {
-		const { stored, leftOut } = build(`${SLACK}\n\n ${DISCORD} \n`, "Wordfence\n Backup failed \n");
+	it("one notifier per URL and one rule per word, all to every notifier", async () => {
+		const { stored, leftOut } = await build(`${SLACK}\n\n ${DISCORD} \n`, "Wordfence\n Backup failed \n");
 		expect(leftOut).toEqual([]);
 		expect(stored).toEqual({
 			notifier: [
-				{ name: "slack-1", type: "slack", url: SLACK },
-				{ name: "discord-2", type: "discord", url: DISCORD },
+				{ name: SLACK_NAME, type: "slack", url: SLACK },
+				{ name: DISCORD_NAME, type: "discord", url: DISCORD },
 			],
 			rule: [
-				{ name: "Wordfence", subject: "Wordfence", notify: ["slack-1", "discord-2"] },
-				{ name: "Backup failed", subject: "Backup failed", notify: ["slack-1", "discord-2"] },
+				{ name: "Wordfence", subject: "Wordfence", notify: [SLACK_NAME, DISCORD_NAME] },
+				{ name: "Backup failed", subject: "Backup failed", notify: [SLACK_NAME, DISCORD_NAME] },
 			],
 			words: ["Wordfence", "Backup failed"],
 		});
 		expect(parseConfig(stored).issues).toEqual([]);
 	});
 
-	it("no words: every mail", () => {
-		expect(build(SLACK, "").stored.rule).toEqual([{ name: "all", notify: ["slack-1"] }]);
+	it("a notifier keeps its name when others move or go, and a removed URL's name is not reused", async () => {
+		const other = "https://hooks.slack.com/services/T0/B0/y";
+		const before = (await build(`${SLACK}\n${DISCORD}`, "")).stored.notifier;
+		const after = (await build(`${DISCORD}\n${other}`, "")).stored.notifier;
+		expect(after[0]).toEqual(before[1]);
+		expect(after.map((n) => n.name)).not.toContain(before[0]?.name);
 	});
 
-	it("no URLs: no rules, the words are kept", () => {
-		expect(build("", "a").stored).toEqual({ notifier: [], rule: [], words: ["a"] });
+	it("the same URL twice is kept once", async () => {
+		const { stored } = await build(`${SLACK}\n${SLACK}`, "");
+		expect(stored.notifier).toEqual([{ name: SLACK_NAME, type: "slack", url: SLACK }]);
+		expect(stored.rule).toEqual([{ name: "all", notify: [SLACK_NAME] }]);
 	});
 
-	it("leaves out what is not a Slack or Discord webhook and says so", () => {
-		const { stored, leftOut } = build(`https://example.com/hook\n${SLACK}`, "");
-		expect(stored.notifier.map((n) => n.name)).toEqual(["slack-1"]);
+	it("no words: every mail", async () => {
+		expect((await build(SLACK, "")).stored.rule).toEqual([{ name: "all", notify: [SLACK_NAME] }]);
+	});
+
+	it("no URLs: no rules, the words are kept", async () => {
+		expect((await build("", "a")).stored).toEqual({ notifier: [], rule: [], words: ["a"] });
+	});
+
+	it("leaves out what is not a Slack or Discord webhook and says so", async () => {
+		const { stored, leftOut } = await build(`https://example.com/hook\n${SLACK}`, "");
+		expect(stored.notifier.map((n) => n.name)).toEqual([SLACK_NAME]);
 		expect(leftOut).toEqual(["https://example.com/hook"]);
 	});
 });

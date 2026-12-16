@@ -1,6 +1,7 @@
 /**
  * The settings page's two fields as noroshi configuration (docs/config.md): one notifier per
- * webhook URL, one rule per subject word, as the WordPress plugin stores them.
+ * webhook URL, one rule per subject word, as the WordPress plugin stores them. A notifier is named
+ * after its URL, so a name never comes to mean another URL when URLs are reordered or removed.
  */
 import type { NotifierConfig, RuleConfig } from "@noroshi/core";
 
@@ -31,17 +32,29 @@ export function typeOf(url: string): "slack" | "discord" | null {
 	return null;
 }
 
+/** The notifier name for a webhook URL: its type and the first 12 hex digits of the URL's SHA-256. */
+export async function nameOf(type: string, url: string): Promise<string> {
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url)));
+	const hex = Array.from(digest.subarray(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
+	return `${type}-${hex}`;
+}
+
 /**
- * Builds the stored settings from the form. Lines are trimmed and blank ones skipped; URLs that are
- * not Slack or Discord webhooks are left out and returned in `leftOut`.
+ * Builds the stored settings from the form. Lines are trimmed and blank ones skipped; a URL given
+ * twice is kept once; URLs that are not Slack or Discord webhooks are left out and returned in
+ * `leftOut`.
  */
-export function build(urls: string, words: string): { stored: Stored; leftOut: string[] } {
+export async function build(urls: string, words: string): Promise<{ stored: Stored; leftOut: string[] }> {
 	const notifier: NotifierConfig[] = [];
 	const leftOut: string[] = [];
 	for (const url of lines(urls)) {
 		const type = typeOf(url);
-		if (type === null) leftOut.push(url);
-		else notifier.push({ name: `${type}-${notifier.length + 1}`, type, url });
+		if (type === null) {
+			leftOut.push(url);
+			continue;
+		}
+		const name = await nameOf(type, url);
+		if (!notifier.some((n) => n.name === name)) notifier.push({ name, type, url });
 	}
 
 	const wordList = lines(words);
