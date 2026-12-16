@@ -15,7 +15,7 @@ noroshi is one repository with one configuration model and several front ends, e
 | `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | v0.2 |
 | `noroshi-wp` | [wp/noroshi](wp/noroshi) | PHP | Hooking WordPress `wp_mail` | wp-v0.1.1 |
 | `@noroshi/core` | [packages/core](packages/core) | TypeScript | — (library: call `notify()` yourself, e.g. from Astro) | [npm](https://www.npmjs.com/package/@noroshi/core) 0.1.0 |
-| `noroshi-emdash` | [packages/emdash](packages/emdash) | TypeScript | Hooking EmDash `email:afterSend` | [registry](https://plugins.emdashcms.com/plugins/@otaqq.bsky.social/noroshi) 0.1.0 |
+| `noroshi-emdash` | [packages/emdash](packages/emdash) | TypeScript | Hooking EmDash `email:afterSend` | [registry](https://plugins.emdashcms.com/plugins/@otaqq.bsky.social/noroshi) 0.1.1 |
 
 ```mermaid
 flowchart LR
