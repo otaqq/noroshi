@@ -85,7 +85,11 @@ fn main() -> ExitCode {
         .with_ansi(std::io::stderr().is_terminal())
         .init();
 
-    let config = match Config::from_path(&cli.config) {
+    let loaded = match cli.command {
+        Command::Healthcheck => Config::web_only_from_path(&cli.config),
+        _ => Config::from_path(&cli.config),
+    };
+    let config = match loaded {
         Ok(c) => c,
         Err(e) => {
             eprintln!("noroshi: {e}");
@@ -420,7 +424,8 @@ async fn send(config: Config, args: SendArgs) -> ExitCode {
 }
 
 /// `noroshi healthcheck`: for container health checks (the image has no
-/// shell or curl). Exit 2 without a `[web]` section.
+/// shell or curl). Exit 2 without a `[web]` section. `config` holds only
+/// `[state]` and `[web]` ([`Config::web_only_from_path`]).
 async fn healthcheck(config: Config) -> ExitCode {
     let Some(w) = config.web else {
         eprintln!("noroshi: healthcheck needs a [web] section in the configuration");

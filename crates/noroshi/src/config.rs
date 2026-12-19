@@ -212,11 +212,24 @@ pub enum ConfigError {
 impl Config {
     /// Reads a TOML file and resolves `*_env` secrets from the process environment.
     pub fn from_path(path: &Path) -> Result<Config, ConfigError> {
-        let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
-            path: path.to_path_buf(),
-            source,
-        })?;
-        Config::from_toml_str(&text, |name| std::env::var(name).ok())
+        Config::from_toml_str(&read(path)?, |name| std::env::var(name).ok())
+    }
+
+    /// Reads a TOML file but checks only `[state]` and `[web]` and resolves no
+    /// secret, so it works without the service's environment (`noroshi
+    /// healthcheck`). The mailbox, notifier and rule lists are left empty.
+    pub fn web_only_from_path(path: &Path) -> Result<Config, ConfigError> {
+        Config::web_only_from_toml_str(&read(path)?)
+    }
+
+    /// [`Config::web_only_from_path`] on TOML text.
+    pub fn web_only_from_toml_str(text: &str) -> Result<Config, ConfigError> {
+        let mut raw: RawConfig =
+            toml::from_str(text).map_err(|e| ConfigError::Parse(e.to_string()))?;
+        raw.mailboxes.clear();
+        raw.notifiers.clear();
+        raw.rules.clear();
+        raw.validate(&|_| None)
     }
 
     /// Parses TOML text; `env` looks up environment variables for `*_env` fields.
@@ -238,6 +251,13 @@ impl Config {
             serde_json::from_value(value).map_err(|e| ConfigError::Parse(e.to_string()))?;
         raw.validate(&env)
     }
+}
+
+fn read(path: &Path) -> Result<String, ConfigError> {
+    std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 #[derive(Deserialize)]
@@ -601,6 +621,37 @@ mod tests {
         type = "slack"
         url = "https://hooks.slack.example/x"
     "#;
+
+    #[test]
+    fn web_only_needs_no_secret() {
+        let text = r#"
+            [web]
+            listen = "0.0.0.0:7878"
+
+            [[mailbox]]
+            name = "alerts"
+            host = "imap.example.com"
+            username = "alerts"
+            password_env = "NOT_SET"
+        "#;
+        assert!(Config::from_toml_str(text, no_env).is_err());
+        let c = Config::web_only_from_toml_str(text).unwrap();
+        assert_eq!(c.web.unwrap().listen.to_string(), "0.0.0.0:7878");
+        assert!(c.mailboxes.is_empty());
+    }
+
+    #[test]
+    fn web_only_still_checks_web_and_syntax() {
+        match Config::web_only_from_toml_str("[web]\nlisten = \"nope\"\n") {
+            Err(ConfigError::Invalid(issues)) => assert!(issues[0].starts_with("web: `listen`")),
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+        assert!(matches!(
+            Config::web_only_from_toml_str("[[mailbox"),
+            Err(ConfigError::Parse(_))
+        ));
+        assert!(Config::web_only_from_toml_str("").unwrap().web.is_none());
+    }
 
     #[test]
     fn minimal_config_gets_defaults() {

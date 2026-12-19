@@ -118,9 +118,7 @@ jobs:
             sleep 1
           done
           systemctl is-active noroshi
-          sudo systemd-run --quiet --pipe --wait --collect -p DynamicUser=yes \
-            -p EnvironmentFile=/etc/noroshi/noroshi.env -E NOROSHI_CONFIG=/etc/noroshi/config.toml \
-            /usr/local/bin/noroshi healthcheck
+          /usr/local/bin/noroshi healthcheck
           sudo test -d /var/lib/private/noroshi
           sudo systemctl reload noroshi
           for _ in $(seq 30); do
