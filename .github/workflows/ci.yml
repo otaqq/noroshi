@@ -80,6 +80,104 @@ jobs:
           test "$(docker inspect -f '{{.State.ExitCode}}' noroshi)" = 0
           docker logs noroshi 2>&1 | grep -q "shutting down"
 
+  # The systemd unit, installed as the README says: it passes systemd-analyze, the configuration check runs in the same
+  # sandbox, the service starts, answers its health check, reloads on SIGHUP and stops with status 0, and an invalid
+  # configuration (exit status 2) is not restarted. GitHub only: other CI services run the job in a container without
+  # systemd.
+  systemd:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The binary from the image
+        run: |
+          docker build -f crates/noroshi/Dockerfile --target production -t noroshi:ci .
+          docker create --name bin noroshi:ci
+          docker cp bin:/usr/local/bin/noroshi "$RUNNER_TEMP/noroshi"
+          docker rm bin
+      - name: Install
+        run: |
+          printf '[web]\n\n[[mailbox]]\nname = "ci"\nhost = "127.0.0.1"\nport = 9\nusername = "ci"\npassword_env = "NOROSHI_CI_PASSWORD"\n' \
+            > "$RUNNER_TEMP/config.toml"
+          printf 'NOROSHI_CI_PASSWORD=ci\n' > "$RUNNER_TEMP/noroshi.env"
+          sudo install -m 755 "$RUNNER_TEMP/noroshi" /usr/local/bin/noroshi
+          sudo install -d /etc/noroshi
+          sudo install -m 644 "$RUNNER_TEMP/config.toml" /etc/noroshi/config.toml
+          sudo install -m 600 "$RUNNER_TEMP/noroshi.env" /etc/noroshi/noroshi.env
+          sudo install -m 644 crates/noroshi/deploy/systemd/noroshi.service /etc/systemd/system/noroshi.service
+          sudo systemctl daemon-reload
+          sudo systemd-analyze verify /etc/systemd/system/noroshi.service
+          sudo systemd-run --quiet --pipe --wait --collect -p DynamicUser=yes -p StateDirectory=noroshi \
+            -p EnvironmentFile=/etc/noroshi/noroshi.env -E NOROSHI_CONFIG=/etc/noroshi/config.toml \
+            /usr/local/bin/noroshi check --no-connect
+      - name: Runs, answers the health check, reloads, stops
+        run: |
+          sudo systemctl start noroshi
+          for _ in $(seq 30); do
+            sudo journalctl -u noroshi --no-pager | grep -q "IMAP session ended" && break
+            sleep 1
+          done
+          systemctl is-active noroshi
+          /usr/local/bin/noroshi healthcheck
+          sudo test -d /var/lib/private/noroshi
+          sudo systemctl reload noroshi
+          for _ in $(seq 30); do
+            sudo journalctl -u noroshi --no-pager | grep -q "configuration reloaded" && break
+            sleep 1
+          done
+          sudo journalctl -u noroshi --no-pager | grep -q "configuration reloaded"
+          sudo systemctl stop noroshi
+          test "$(systemctl show -p ExecMainStatus --value noroshi)" = 0
+          sudo journalctl -u noroshi --no-pager | grep -q "shutting down"
+      - name: An invalid configuration is not restarted
+        run: |
+          echo '[[mailbox' | sudo tee /etc/noroshi/config.toml >/dev/null
+          sudo systemctl start noroshi
+          sleep 10
+          test "$(systemctl show -p ExecMainStatus --value noroshi)" = 2
+          test "$(systemctl show -p NRestarts --value noroshi)" = 0
+          test "$(systemctl show -p ActiveState --value noroshi)" != active
+      - if: always()
+        run: sudo journalctl -u noroshi --no-pager
+
+  # The Compose example, used as the README says, with the mailbox pointed at a port that refuses connections and the
+  # image just built under the tag the example names: it gets healthy, the configuration check passes, SIGHUP reloads,
+  # and it stops with status 0.
+  compose:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/noroshi/deploy/compose
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: |
+          mkdir config
+          sed -e 's/127.0.0.1:7878/0.0.0.0:7878/' -e 's/^host = .*/host = "127.0.0.1"\nport = 9/' \
+            ../config.example.toml > config/config.toml
+          sed 's/=$/=ci/' .env.example > .env
+          docker compose config -q
+      - name: The image
+        run: |
+          docker build -f ../../Dockerfile --target production -t "$(docker compose config --images)" ../../../..
+      - name: Gets healthy, passes the check, reloads, stops
+        run: |
+          docker compose up -d --pull never --wait --wait-timeout 120
+          docker compose exec noroshi /usr/local/bin/noroshi check --no-connect
+          docker compose kill -s HUP noroshi
+          for _ in $(seq 30); do
+            docker compose logs noroshi 2>&1 | grep -q "configuration reloaded" && break
+            sleep 1
+          done
+          docker compose logs noroshi 2>&1 | grep -q "configuration reloaded"
+          docker compose stop
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq noroshi)")" = 0
+          docker compose logs noroshi 2>&1 | grep -q "shutting down"
+      - if: always()
+        run: |
+          docker compose logs || true
+          docker compose down -v || true
+
   # The WordPress plugin: tests on the lowest, a middle and the newest supported PHP; coding standards and PHPStan once
   wp:
     runs-on: ubuntu-latest
