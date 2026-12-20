@@ -12,6 +12,13 @@
 	"description": "Forward the site's notification mail to Slack and Discord",
 	"keywords": ["email", "notifications", "slack", "discord"],
 	"repo": "https://github.com/otaqq/noroshi",
+	// The registry page's sections; a change goes live with emdash-plugin update-package, without a release
+	"sections": {
+		"description": { "file": "listing/description.md" },
+		"installation": { "file": "listing/installation.md" },
+		"faq": { "file": "listing/faq.md" },
+		"changelog": { "file": "listing/changelog.md" }
+	},
 
 	"capabilities": ["hooks.email-events:register", "network:request"],
 	"allowedHosts": ["hooks.slack.com", "discord.com", "discordapp.com"],

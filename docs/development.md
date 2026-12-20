@@ -144,6 +144,8 @@ The directory page (description, FAQ, screenshots' captions) comes from `readme.
 
 So far releases are published by hand. The registry can also publish from GitHub Actions (`pnpm run release:setup` generates a workflow), with a passkey, a delegation to its release service and an approved workflow; its workflow reads tags `<slug>@<version>`, so it would need adapting to `emdash-v*`.
 
+The registry page's text (description, installation, FAQ, changelog) is in `packages/emdash/listing/`, named by `sections` in the manifest. Add the version's entry to `changelog.md` before publishing. A change to it, or to the name, description, keywords, license, author or security contact, goes live with `pnpm exec emdash-plugin update-package` (a dry-run that prints the diff; add `--yes` to write it), without a release: `pnpm run publish` keeps what the registry already has for these.
+
 The listing images live in `packages/emdash/assets/`: `mise run emdash-assets` renders the icon and banner from `images/`, and `mise run emdash-screenshot` retakes the settings page on a local EmDash dev site with the plugin installed (a site made with `npm create emdash@latest` for Node, with `@emdash-cms/sandbox-workerd` as `sandboxRunner` and the plugin in `sandboxed`).
 
 ### CI
