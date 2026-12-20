@@ -21,6 +21,26 @@ Security plugins, backups and updates tell you about problems by email, and emai
 * Nothing is forwarded until you add a webhook URL.
 * English and Japanese.
 
+Source code, issues, and noroshi for other places (a watcher for any IMAP mailbox, an EmDash plugin): [github.com/otaqq/noroshi](https://github.com/otaqq/noroshi).
+
+== Frequently Asked Questions ==
+
+= How do I get a Slack webhook URL? =
+
+At https://api.slack.com/apps, create an app ("From scratch") in your workspace. Under Incoming Webhooks, turn them on, add a webhook for the channel, and copy its URL (https://hooks.slack.com/services/…). Slack's guide: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/
+
+= How do I get a Discord webhook URL? =
+
+In the server settings, Integrations → Webhooks → New Webhook. Pick the channel and press Copy Webhook URL (https://discord.com/api/webhooks/…). You need the Manage Webhooks permission. Discord's guide: https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks
+
+= What does a notification look like? =
+
+The mail's subject as the title, its body, and the From and To addresses, the time and the matching word. See the screenshots. Any other URL receives the same as JSON: https://github.com/otaqq/noroshi/blob/main/docs/notifiers.md
+
+= Where do I report a problem? =
+
+On GitHub: https://github.com/otaqq/noroshi/issues
+
 == External services ==
 
 noroshi sends notifications only to the services you configure, and only for mail whose subject contains one of your words (or all mail, if you set none). Each notification contains the mail's subject, body, From and To addresses, the time and the matching word. Nothing else is sent, and nothing is sent anywhere else.
@@ -32,6 +52,8 @@ noroshi sends notifications only to the services you configure, and only for mai
 == Screenshots ==
 
 1. Settings → noroshi: the webhook URLs to notify and the words the subject must contain.
+2. A notification in Slack.
+3. A notification in Discord.
 
 == Changelog ==
 

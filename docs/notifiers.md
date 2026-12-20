@@ -15,6 +15,24 @@ How each notifier type is addressed and what is sent. Limits were checked agains
 
 Lengths are counted in UTF-16 code units, which is never less than the vendors' character counts; a cut text ends with `…`. An empty subject is sent as `(no subject)`. The exact bodies for sample notifications, including cut ones, are in `fixtures/payloads/`.
 
+## Getting a webhook URL
+
+A webhook URL is a secret: anyone who has it can post to the channel. Keep it out of shared files (the watcher reads it from the environment, see [config.md](config.md)).
+
+**Slack** ([Slack's guide](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)):
+
+1. At <https://api.slack.com/apps>, Create New App → From scratch, name it (for example "noroshi") and pick the workspace.
+2. Incoming Webhooks: turn on Activate Incoming Webhooks, then Add New Webhook, pick the channel and allow.
+3. Copy the URL, `https://hooks.slack.com/services/…`.
+
+**Discord** ([Discord's guide](https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks)); needs the Manage Webhooks permission:
+
+1. Server Settings → Integrations → Webhooks → New Webhook.
+2. Pick the channel (and a name and avatar, if you like).
+3. Copy Webhook URL, `https://discord.com/api/webhooks/…`.
+
+**Any other service**: a URL that accepts a JSON `POST`; the body is the [generic webhook payload](#generic-webhook-payload).
+
 ## Delivery
 
 - One HTTP `POST` per notifier, 10 s timeout. Any 2xx is success.

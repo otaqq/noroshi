@@ -62,9 +62,11 @@ run = [
 ]
 
 [tasks.wp-assets]
-description = "WordPress.org icons and banners in wp/noroshi/.wordpress-org/ from the shared images/ (needs rsvg-convert, from librsvg)"
+description = "WordPress.org icons, banners and the notification screenshots in wp/noroshi/.wordpress-org/ from the shared images/ (needs rsvg-convert, from librsvg)"
 run = [
   "mkdir -p wp/noroshi/.wordpress-org",
+  "cp images/notification-slack.png wp/noroshi/.wordpress-org/screenshot-2.png",
+  "cp images/notification-discord.png wp/noroshi/.wordpress-org/screenshot-3.png",
   "rsvg-convert -w 128 -h 128 images/icon.svg -o wp/noroshi/.wordpress-org/icon-128x128.png",
   "rsvg-convert -w 256 -h 256 images/icon.svg -o wp/noroshi/.wordpress-org/icon-256x256.png",
   "rsvg-convert -w 772 -h 250 images/banner.svg -o wp/noroshi/.wordpress-org/banner-772x250.png",
@@ -104,8 +106,10 @@ description = "Type check of every TypeScript package"
 run = "pnpm -r typecheck"
 
 [tasks.emdash-assets]
-description = "EmDash registry icon and banner in packages/emdash/assets/ from the shared images/ (needs rsvg-convert, from librsvg)"
+description = "EmDash registry icon, banner and the notification screenshots in packages/emdash/assets/ from the shared images/ (needs rsvg-convert, from librsvg)"
 run = [
+  "cp images/notification-slack.png packages/emdash/assets/screenshot-2.png",
+  "cp images/notification-discord.png packages/emdash/assets/screenshot-3.png",
   "rsvg-convert -w 256 -h 256 images/icon.svg -o packages/emdash/assets/icon.png",
   "rsvg-convert -w 1544 -h 500 images/banner.svg -o packages/emdash/assets/banner.png",
 ]

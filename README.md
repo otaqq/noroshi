@@ -6,6 +6,10 @@ Security plugins, cron jobs, and hosting panels love to send alerts by email —
 
 > **Status:** early. The IMAP watcher (`noroshi`) works and is released from v0.1, the WordPress plugin (`noroshi-wp`) from wp-v0.1.0 (in the [WordPress.org plugin directory](https://wordpress.org/plugins/noroshi/) from 0.1.2), `@noroshi/core` on npm and `noroshi-emdash` in the EmDash plugin registry from 0.1.0. See [docs/roadmap.md](docs/roadmap.md).
 
+A Wordfence alert, forwarded to Slack and to Discord:
+
+<img src="images/notification-slack.png" alt="A noroshi notification in Slack: the mail's subject as the title, its body, and the From and To addresses" width="420"> <img src="images/notification-discord.png" alt="The same notification in Discord, as an embed with From and To fields" width="372">
+
 ## The family
 
 noroshi is one repository with one configuration model and several front ends, each fitting a different place an alert email can be caught.
@@ -123,7 +127,7 @@ The container image is 5.7 MB. The async runtime starts one worker thread per CP
 
 - [docs/design.md](docs/design.md) — goals, non-goals, architecture, and the decisions behind them
 - [docs/config.md](docs/config.md) — the shared configuration spec (notifiers and rules)
-- [docs/notifiers.md](docs/notifiers.md) — how each chat app is addressed
+- [docs/notifiers.md](docs/notifiers.md) — how each chat app is addressed, and [how to get a Slack or Discord webhook URL](docs/notifiers.md#getting-a-webhook-url)
 - [docs/development.md](docs/development.md) — toolchain, repository layout, release tags
 - [docs/roadmap.md](docs/roadmap.md) — what is done and what is next
 

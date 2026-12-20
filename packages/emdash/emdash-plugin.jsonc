@@ -26,7 +26,11 @@
 		"artifacts": {
 			"icon": { "file": "assets/icon.png" },
 			"banner": { "file": "assets/banner.png" },
-			"screenshots": [{ "file": "assets/screenshot-1.png" }]
+			"screenshots": [
+				{ "file": "assets/screenshot-1.png" },
+				{ "file": "assets/screenshot-2.png" },
+				{ "file": "assets/screenshot-3.png" }
+			]
 		}
 	}
 }
