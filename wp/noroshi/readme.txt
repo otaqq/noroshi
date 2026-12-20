@@ -4,7 +4,7 @@ Tags: notifications, slack, discord, email, alerts
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.1.2
+Stable tag: 0.1.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -56,6 +56,10 @@ noroshi sends notifications only to the services you configure, and only for mai
 3. A notification in Discord.
 
 == Changelog ==
+
+= 0.1.3 =
+* Fix: in Slack, the mail body lost its line breaks and showed as one paragraph. The body is now sent as rich text, which keeps them.
+* A FAQ on getting a Slack or Discord webhook URL, screenshots of a notification in Slack and in Discord, and a link to the source on GitHub.
 
 = 0.1.2 =
 * Fix: a queued retry could go to another webhook URL after the URLs were reordered or one was removed. Webhooks are now named after their URL.
