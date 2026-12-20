@@ -92,7 +92,13 @@ fn slack(n: &Notification) -> Value {
     let plain = |text: String| json!({ "type": "plain_text", "text": text, "emoji": false });
     let mut blocks = vec![json!({ "type": "header", "text": plain(truncate(title(n), 150)) })];
     if !n.body.trim().is_empty() {
-        blocks.push(json!({ "type": "section", "text": plain(truncate(n.body.trim_end(), 3000)) }));
+        // rich_text, not a section's plain_text: Slack's clients fold the line breaks of plain_text. Its `text`
+        // element is shown as typed too, without markup or mentions.
+        let body = json!({ "type": "text", "text": truncate(n.body.trim_end(), 3000) });
+        blocks.push(json!({
+            "type": "rich_text",
+            "elements": [{ "type": "rich_text_section", "elements": [body] }],
+        }));
     }
     let meta_line = meta(n)
         .into_iter()
@@ -268,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn slack_uses_header_section_context_and_escapes_the_fallback() {
+    fn slack_uses_header_rich_text_context_and_escapes_the_fallback() {
         let mut n = sample();
         n.title = "<!channel> & <b>".into();
         let r = build(
@@ -284,8 +290,11 @@ mod tests {
         assert_eq!(b["blocks"][0]["type"], "header");
         assert_eq!(b["blocks"][0]["text"]["type"], "plain_text");
         assert_eq!(b["blocks"][0]["text"]["text"], "<!channel> & <b>");
+        assert_eq!(b["blocks"][1]["type"], "rich_text");
+        assert_eq!(b["blocks"][1]["elements"][0]["type"], "rich_text_section");
+        assert_eq!(b["blocks"][1]["elements"][0]["elements"][0]["type"], "text");
         assert_eq!(
-            b["blocks"][1]["text"]["text"],
+            b["blocks"][1]["elements"][0]["elements"][0]["text"],
             "A user with username \"admin\" logged in."
         );
         let ctx = b["blocks"][2]["elements"][0]["text"].as_str().unwrap();
@@ -304,7 +313,11 @@ mod tests {
             150
         );
         assert_eq!(
-            utf16_len(b["blocks"][1]["text"]["text"].as_str().unwrap()),
+            utf16_len(
+                b["blocks"][1]["elements"][0]["elements"][0]["text"]
+                    .as_str()
+                    .unwrap()
+            ),
             3000
         );
 

@@ -65,7 +65,12 @@ function meta(n: Notification): Array<[string, string]> {
 function slack(n: Notification): Record<string, unknown> {
 	const plain = (text: string) => ({ type: "plain_text", text, emoji: false });
 	const blocks: unknown[] = [{ type: "header", text: plain(truncate(title(n), 150)) }];
-	if (!isBlank(n.body)) blocks.push({ type: "section", text: plain(truncate(trimEnd(n.body), 3000)) });
+	if (!isBlank(n.body)) {
+		// rich_text, not a section's plain_text: Slack's clients fold the line breaks of plain_text. Its `text`
+		// element is shown as typed too, without markup or mentions.
+		const body = { type: "text", text: truncate(trimEnd(n.body), 3000) };
+		blocks.push({ type: "rich_text", elements: [{ type: "rich_text_section", elements: [body] }] });
+	}
 	const m = meta(n).map(([name, value]) => `${name}: ${value}`);
 	if (m.length > 0) blocks.push({ type: "context", elements: [plain(truncate(m.join("  |  "), 2000))] });
 	// `text` is the fallback for notifications; Slack parses it as mrkdwn, so escape it.

@@ -65,12 +65,18 @@
               "type": "header"
             },
             {
-              "text": {
-                "emoji": false,
-                "text": "A user with username \"admin\" logged in.\n\nUser IP: 192.0.2.10",
-                "type": "plain_text"
-              },
-              "type": "section"
+              "elements": [
+                {
+                  "elements": [
+                    {
+                      "text": "A user with username \"admin\" logged in.\n\nUser IP: 192.0.2.10",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "rich_text_section"
+                }
+              ],
+              "type": "rich_text"
             },
             {
               "elements": [
@@ -216,12 +222,18 @@
               "type": "header"
             },
             {
-              "text": {
-                "emoji": false,
-                "text": "The nightly backup did not finish.",
-                "type": "plain_text"
-              },
-              "type": "section"
+              "elements": [
+                {
+                  "elements": [
+                    {
+                      "text": "The nightly backup did not finish.",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "rich_text_section"
+                }
+              ],
+              "type": "rich_text"
             },
             {
               "elements": [

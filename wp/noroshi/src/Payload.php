@@ -76,7 +76,7 @@ final class Payload {
 	}
 
 	/**
-	 * Slack Block Kit: header, section (body), context (meta).
+	 * Slack Block Kit: header, rich_text (body), context (meta).
 	 *
 	 * @param Notification $n The notification.
 	 * @return array<string, mixed>
@@ -96,9 +96,21 @@ final class Payload {
 			),
 		);
 		if ( ! Text::is_blank( $n->body ) ) {
+			// rich_text, not a section's plain_text: Slack's clients fold the line breaks of plain_text. Its `text`
+			// element is shown as typed too, without markup or mentions.
 			$blocks[] = array(
-				'type' => 'section',
-				'text' => $plain( Text::truncate( Text::trim_end( $n->body ), 3000 ) ),
+				'type'     => 'rich_text',
+				'elements' => array(
+					array(
+						'type'     => 'rich_text_section',
+						'elements' => array(
+							array(
+								'type' => 'text',
+								'text' => Text::truncate( Text::trim_end( $n->body ), 3000 ),
+							),
+						),
+					),
+				),
 			);
 		}
 		$meta = array_map(
