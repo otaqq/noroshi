@@ -43,7 +43,7 @@ noroshi relays such emails to a chat app quickly, with filtering so that only al
 - **Nothing is sent until an administrator adds a rule and a notifier**, so mail content leaves the site only to services the administrator chose. No telemetry.
 - **Translations:** none bundled, and no `load_plugin_textdomain()`. WordPress.org loads them from translate.wordpress.org by the text domain `noroshi` (the directory's reviewers ask for this).
 - **Requirements:** PHP 7.4 or later, WordPress 6.4 or later. No bundled libraries; Composer is for development tools only. Case-insensitive matching of non-ASCII text needs the `mbstring` extension (present on nearly every host); without it only ASCII letters are folded.
-- **Distribution:** GitHub Releases (a zip) first. The code follows the WordPress.org plugin guidelines (GPL, prefixed names, sanitized input, escaped output, nonces and capability checks, the external services described in `readme.txt`), so it can be submitted to the directory later.
+- **Distribution:** the WordPress.org plugin directory (<https://wordpress.org/plugins/noroshi/>, from 0.1.2) and GitHub Releases (the same zip, and pre-releases). The code follows the WordPress.org plugin guidelines (GPL, prefixed names, sanitized input, escaped output, nonces and capability checks, the external services described in `readme.txt`).
 
 ### `@noroshi/core` portability
 

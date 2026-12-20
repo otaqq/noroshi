@@ -4,9 +4,10 @@ The WordPress plugin of noroshi: forwards the alert emails WordPress sends (thro
 
 ## Install
 
-1. Download `noroshi-wp-vX.Y.Z.zip` from the [GitHub Releases](https://github.com/otaqq/noroshi/releases) (tags `wp-v*`).
-2. In WordPress: Plugins → Add New Plugin → Upload Plugin, choose the zip, then activate.
-3. Settings → noroshi: paste the webhook URLs, optionally the subject words, save, and press the test button.
+1. In WordPress: Plugins → Add New Plugin, search for "noroshi", install and activate it. The plugin's page in the directory: <https://wordpress.org/plugins/noroshi/>.
+2. Settings → noroshi: paste the webhook URLs, optionally the subject words, save, and press the test button.
+
+The same zip is on the [GitHub Releases](https://github.com/otaqq/noroshi/releases) (tags `wp-v*`; Plugins → Add New Plugin → Upload Plugin), with pre-releases that are not in the directory.
 
 `readme.txt` is the plugin directory's readme; development commands are in [../../docs/development.md](../../docs/development.md).
 

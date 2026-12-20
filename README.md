@@ -4,7 +4,7 @@
 
 Security plugins, cron jobs, and hosting panels love to send alerts by email — and email is exactly where alerts go to be ignored. noroshi picks those messages up and relays them to Slack, Discord, or any webhook, within seconds. Microsoft Teams, Google Chat and Telegram are implemented too, but not yet tried against the real services. (*Noroshi*, 狼煙, is Japanese for a signal fire: the beacon lit on a hilltop to warn the next one down the line.)
 
-> **Status:** early. The IMAP watcher (`noroshi`) works and is released from v0.1, the WordPress plugin (`noroshi-wp`) from wp-v0.1.0, `@noroshi/core` on npm and `noroshi-emdash` in the EmDash plugin registry from 0.1.0. See [docs/roadmap.md](docs/roadmap.md).
+> **Status:** early. The IMAP watcher (`noroshi`) works and is released from v0.1, the WordPress plugin (`noroshi-wp`) from wp-v0.1.0 (in the [WordPress.org plugin directory](https://wordpress.org/plugins/noroshi/) from 0.1.2), `@noroshi/core` on npm and `noroshi-emdash` in the EmDash plugin registry from 0.1.0. See [docs/roadmap.md](docs/roadmap.md).
 
 ## The family
 

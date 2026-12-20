@@ -101,7 +101,7 @@ Each component is versioned and released independently. The Rust watcher, the ma
 | `noroshi` | `v0.1.0` | GitHub Releases, ghcr.io |
 | `@noroshi/core` | `core-v0.1.0` | npm |
 | `noroshi-emdash` | `emdash-v0.1.0` | the EmDash plugin registry (not npm; the plugin bundles core) |
-| `noroshi-wp` | `wp-v0.1.0` | GitHub Releases; later also the WordPress.org plugin SVN (deploying only `wp/noroshi/`) |
+| `noroshi-wp` | `wp-v0.1.0` | GitHub Releases and the WordPress.org plugin directory (SVN) |
 
 ### Releasing `noroshi`
 
@@ -123,6 +123,18 @@ The tag pattern `v*.*.*` matches only tags that start with `v`, so the other com
 3. npm side: the `noroshi` organization owns the `@noroshi` scope. npm sets up a Trusted Publisher only in the settings of a package that exists, so 0.1.0 was published by hand (`pnpm pack`, then `npm publish` of the tarball), and the workflow skips a version that is on npm already. The Trusted Publisher (Packages → `@noroshi/core` → Settings → Trusted publishing: GitHub Actions, `otaqq`, `noroshi`, `release-core.yml`) expires unless a publish uses it within 2 days, so add it just before pushing the next tag. No token is stored; npm adds provenance.
 
 Inside `src/`, relative imports end in `.js`, so the emitted JavaScript and declarations resolve as they are.
+
+### Releasing `noroshi-wp`
+
+1. Set the version in the plugin header of `wp/noroshi/noroshi.php` (`Version:`) and in `readme.txt` (`Stable tag:`, which names the version the directory shows), add the changes under `== Changelog ==`, update `Tested up to:` if needed, and commit.
+2. Push a tag `wp-vX.Y.Z` (or `wp-vX.Y.Z-rc.N` for a pre-release). `.github/workflows/release-wp.yml` then, on GitHub only:
+   - checks that the tag matches `Version:`, and, for a release, that `Stable tag:` matches too;
+   - zips `noroshi.php`, `src/`, `readme.txt` and `LICENSE` in a `noroshi/` folder;
+   - for a release (not a pre-release), commits the same files to the directory's SVN (`https://plugins.svn.wordpress.org/noroshi`) as `trunk/` and `tags/X.Y.Z` in one commit, and `.wordpress-org/` as `assets/` (with the images' `svn:mime-type` set), with [10up/action-wordpress-plugin-deploy](https://github.com/10up/action-wordpress-plugin-deploy). A version that is in SVN already is skipped, so a failed run can be run again;
+   - creates the GitHub Release `wp:X.Y.Z` with the zip and `SHA256SUMS`, marked as a pre-release for `-rc` and similar.
+3. The repository secrets `SVN_USERNAME` (`otaqq`) and `SVN_PASSWORD` hold the SVN credentials. The password is not the WordPress.org login: it is made under the profile's Account & Security → SVN credentials.
+
+The directory page (description, FAQ, screenshots' captions) comes from `readme.txt` in the stable tag, and its images from `assets/`; both change only with a release. Version 0.1.2 was the first in the directory, committed by hand.
 
 ### Releasing `noroshi-emdash`
 

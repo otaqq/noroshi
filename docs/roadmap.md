@@ -53,6 +53,7 @@ Design: design.md, "WordPress notes".
 7. Settings page: webhook URLs, subject words, test button.
 8. ~~End-to-end test in CI: WordPress in Docker, `wp_mail` to a webhook receiver~~ (done: wp-env, `wp/noroshi/e2e/`). Slack and Discord were tried by hand with the settings page's test button.
 9. Release `wp-v0.1.0`: a zip on GitHub Releases (`.github/workflows/release-wp.yml`, on a tag `wp-v*`).
+10. The WordPress.org plugin directory: reviewed and approved, 0.1.2 published (<https://wordpress.org/plugins/noroshi/>). Later releases are deployed to its SVN by `release-wp.yml`.
 
 ## `@noroshi/core` and `noroshi-emdash` v0.1 (released)
 
@@ -61,7 +62,6 @@ Design: design.md, "WordPress notes".
 
 ## Later
 
-- Submit `noroshi-wp` to the WordPress.org plugin directory.
 - Publish `noroshi-emdash` from GitHub Actions through the registry's release service (by hand so far).
 - Try Teams, Google Chat and Telegram against the real services (implemented, but so far only Slack and Discord are tried).
 - OAuth2 (XOAUTH2) for Gmail / Microsoft 365 (Microsoft 365 is unsupported until then).

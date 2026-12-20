@@ -1,7 +1,8 @@
 name: release-wp
 
 # On a tag wp-v1.2.3 (or wp-v1.2.3-rc.1) of the WordPress plugin: the installable zip (a noroshi/ folder with the plugin
-# files only) and its SHA256SUMS on a GitHub Release. GitHub only.
+# files only) and its SHA256SUMS on a GitHub Release, and, except for a pre-release, the same files in the WordPress.org
+# plugin directory (SVN trunk and tags/1.2.3, with the directory page's images in assets/). GitHub only.
 on:
   push:
     tags: ["wp-v*.*.*"]
@@ -18,9 +19,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: The tag matches the plugin version
+        id: version
         run: |
           v=$(sed -n 's/^ \* Version: *//p' wp/noroshi/noroshi.php)
           test "wp-v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, noroshi.php $v" >&2; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          case "$v" in
+            *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *)
+              # The directory shows the version named by readme.txt's Stable tag
+              stable=$(sed -n 's/^Stable tag: *//p' wp/noroshi/readme.txt)
+              test "$stable" = "$v" || { echo "readme.txt Stable tag $stable, noroshi.php $v" >&2; exit 1; }
+              echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
       - name: Zip
         run: |
           mkdir -p out/noroshi
@@ -30,11 +41,22 @@ jobs:
           sha256sum "noroshi-$GITHUB_REF_NAME.zip" > SHA256SUMS
           unzip -l "noroshi-$GITHUB_REF_NAME.zip"
           cat SHA256SUMS
+      # Skips a version that is already in the directory, so a failed run can be run again
+      - name: WordPress.org
+        if: steps.version.outputs.prerelease == 'false'
+        uses: 10up/action-wordpress-plugin-deploy@2.3.0
+        env:
+          SLUG: noroshi
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_DIR: out/noroshi
+          ASSETS_DIR: wp/noroshi/.wordpress-org
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         working-directory: out
         run: |
-          pre=; case "$GITHUB_REF_NAME" in *-*-*) pre=--prerelease ;; esac
+          pre=; test "${{ steps.version.outputs.prerelease }}" = true && pre=--prerelease
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --generate-notes $pre \
             --title "wp:${GITHUB_REF_NAME#wp-v}" "noroshi-$GITHUB_REF_NAME.zip" SHA256SUMS
