@@ -1,6 +1,6 @@
 services:
   noroshi:
-    image: ghcr.io/otaqq/noroshi:0.2
+    image: ghcr.io/otaqq/noroshi:0.3
     restart: unless-stopped
     env_file: .env
     ports:

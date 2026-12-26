@@ -40,6 +40,10 @@
 6. ~~Helm chart~~ (done; published from `v0.2.0`).
 7. ~~Release `v0.2.0`: the Compose example gets `[web]` and a health check (`noroshi healthcheck`) with the `0.2` image~~ (done).
 
+## `noroshi` watcher v0.3 (released)
+
+- A rule's `mailbox`, `from` and `subject` take several values ([config.md](config.md), "Several values").
+
 ## `noroshi-wp` v0.1 (released)
 
 Design: design.md, "WordPress notes".
