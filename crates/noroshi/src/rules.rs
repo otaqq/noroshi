@@ -36,15 +36,16 @@ impl Decision {
 }
 
 impl Rule {
-    /// True when every condition the rule sets matches (AND). No conditions: always true.
+    /// True when every condition the rule sets matches (AND); a condition with
+    /// several values matches when any of them does (OR). No conditions: always true.
     pub fn matches(&self, mail: &MailMeta) -> bool {
-        if let Some(m) = &self.mailbox
-            && mail.mailbox.as_deref() != Some(m.as_str())
+        if let Some(names) = &self.mailbox
+            && !mail.mailbox.as_ref().is_some_and(|m| names.contains(m))
         {
             return false;
         }
-        if let Some(needle) = &self.from
-            && !mail.from.to_lowercase().contains(needle.as_str())
+        if let Some(needles) = &self.from
+            && !contains_any(&mail.from, needles)
         {
             return false;
         }
@@ -57,13 +58,17 @@ impl Rule {
             return false;
         }
         match &self.subject {
-            Some(SubjectMatch::Contains(needle)) => {
-                mail.subject.to_lowercase().contains(needle.as_str())
-            }
+            Some(SubjectMatch::Contains(needles)) => contains_any(&mail.subject, needles),
             Some(SubjectMatch::Regex(re)) => re.is_match(&mail.subject),
             None => true,
         }
     }
+}
+
+/// Case-insensitive substring match against any of the lowercased needles.
+fn contains_any(text: &str, needles: &[String]) -> bool {
+    let text = text.to_lowercase();
+    needles.iter().any(|n| text.contains(n.as_str()))
 }
 
 /// Evaluates rules in order. The first match decides, unless it sets `continue`,
@@ -164,6 +169,49 @@ mod tests {
             }
         }
         assert!(ran > 0);
+    }
+
+    /// Lists are watcher only, so they are tested here and not in the shared fixtures.
+    #[test]
+    fn a_list_matches_any_of_its_values() {
+        let config = Config::from_json_value(
+            serde_json::json!({
+                "mailbox": [
+                    { "name": "a", "host": "h", "username": "u", "password": "p" },
+                    { "name": "b", "host": "h", "username": "u", "password": "p" },
+                    { "name": "c", "host": "h", "username": "u", "password": "p" }
+                ],
+                "rule": [{
+                    "name": "login",
+                    "mailbox": ["a", "b"],
+                    "from": ["@Bank.example", "no-reply@broker.example"],
+                    "subject": ["Passkey", "ログイン"],
+                    "notify": []
+                }]
+            }),
+            |_| None,
+        )
+        .unwrap();
+        let matches = |mailbox: Option<&str>, from: &str, subject: &str| {
+            config.rules[0].matches(&MailMeta {
+                mailbox: mailbox.map(Into::into),
+                from: from.into(),
+                to: vec![],
+                subject: subject.into(),
+            })
+        };
+
+        assert!(matches(Some("a"), "x@bank.example", "New passkey used"));
+        assert!(matches(
+            Some("b"),
+            "No-Reply@Broker.example",
+            "ログイン通知"
+        ));
+        // Every condition still has to match.
+        assert!(!matches(Some("c"), "x@bank.example", "New passkey used"));
+        assert!(!matches(None, "x@bank.example", "New passkey used"));
+        assert!(!matches(Some("a"), "x@other.example", "New passkey used"));
+        assert!(!matches(Some("a"), "x@bank.example", "Newsletter"));
     }
 
     #[test]

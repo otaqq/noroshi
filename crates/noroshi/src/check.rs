@@ -9,7 +9,11 @@ pub fn delete_problems(config: &Config, mailbox: &Mailbox, support: &DeleteSuppo
     config
         .rules
         .iter()
-        .filter(|r| r.mailbox.as_deref().is_none_or(|m| m == mailbox.name))
+        .filter(|r| {
+            r.mailbox
+                .as_ref()
+                .is_none_or(|names| names.contains(&mailbox.name))
+        })
         .filter_map(|r| {
             let action = r.delete?;
             let problem = support.check(action, &mailbox.folder).err()?;
@@ -64,6 +68,17 @@ mod tests {
             |_| None,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn a_rule_for_several_mailboxes_is_checked_in_each() {
+        let mut c = config();
+        c.rules.retain(|r| r.name == "expunge-in-b");
+        c.rules[0].mailbox = Some(vec!["a".into(), "b".into()]);
+        let none = DeleteSupport::default();
+        for m in &c.mailboxes {
+            assert_eq!(delete_problems(&c, m, &none).len(), 1, "{}", m.name);
+        }
     }
 
     #[test]

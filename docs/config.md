@@ -107,16 +107,33 @@ Every secret-bearing field `X` also accepts `X_env`, naming an environment varia
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `name` | string | yes | |
-| `mailbox` | string | no | Watcher only: restrict to one mailbox. |
-| `from` | string | no | Case-insensitive substring match on the From address. |
+| `mailbox` | string or array of string | no | Watcher only: restrict to these mailboxes, by `name`. |
+| `from` | string (watcher: or array of string) | no | Case-insensitive substring match on the From address (not the display name), so `"@example.com"` matches a whole domain. |
 | `to` | string | no | Case-insensitive substring match on any To/Cc address. |
-| `subject` | string | no | Case-insensitive substring match. |
+| `subject` | string (watcher: or array of string) | no | Case-insensitive substring match. |
 | `subject_regex` | string | no | Regex match, case-sensitive unless the pattern uses `(?i)`. Wins over `subject` if both set. The watcher uses Rust's `regex`, the WordPress plugin PCRE (in UTF-8 mode, with Unicode `\w`, `\d` and `\b`) and `@noroshi/core` JavaScript's `RegExp` (with the `u` flag; `\w`, `\d` and `\b` are ASCII only there). Keep to what all three accept — classes, groups, alternation, anchors, repetition, and `(?i)`, `(?s)`, `(?m)` only at the very start of the pattern (JavaScript has no inline flags, so core turns those into `RegExp` flags) — and avoid look-around and backreferences, which Rust lacks. |
 | `notify` | array of string | yes | Notifier names. Empty array = drop the message. |
 | `continue` | bool | no | Default `false`. If `true`, keep evaluating later rules after a match. |
 | `delete` | string | no | Watcher only. `"trash"`: move the message to the trash folder. `"expunge"`: delete it permanently. Omitted: leave the message alone. |
 
-Matching: all specified conditions must match (AND). A rule with no conditions matches everything. If no rule matches, the message is dropped. OR is expressed with several rules that notify the same notifiers. An empty condition (`from = ""`) is rejected, because it would silently match everything. When `continue` lets several rules match, their notifiers are merged without duplicates, in first-seen order.
+Matching: all specified conditions must match (AND). A rule with no conditions matches everything. If no rule matches, the message is dropped. OR between different fields is expressed with several rules that notify the same notifiers. An empty condition (`from = ""`) is rejected, because it would silently match everything. When `continue` lets several rules match, their notifiers are merged without duplicates, in first-seen order.
+
+### Several values (watcher only)
+
+In the watcher, `mailbox`, `from` and `subject` also take an array: the condition matches when any of its values does (OR), and the other conditions of the rule still have to match too (AND).
+
+```toml
+[[rule]]
+name    = "logins"
+mailbox = ["personal", "work"]
+from    = ["@bank.example", "@broker.example"]
+subject = ["passkey", "sign-in"]
+notify  = ["money-slack"]
+```
+
+This matches mail in either mailbox, from either sender, whose subject contains either word. An empty array, or an empty string in it, is an error. `noroshi-wp`, `noroshi-emdash` and `@noroshi/core` accept a single string only, so this is tested in the watcher and not in the shared fixtures.
+
+### Fixtures
 
 Shared test fixtures for matching live in `fixtures/rules/` (JSON, same field names); every implementation runs them.
 

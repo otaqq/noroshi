@@ -151,12 +151,13 @@ impl DeleteAction {
     }
 }
 
-/// A validated rule. Text conditions are stored lowercased.
+/// A validated rule. Text conditions are stored lowercased. A condition with
+/// several values matches when any of them does.
 #[derive(Debug, Clone)]
 pub struct Rule {
     pub name: String,
-    pub mailbox: Option<String>,
-    pub from: Option<String>,
+    pub mailbox: Option<Vec<String>>,
+    pub from: Option<Vec<String>>,
     pub to: Option<String>,
     pub subject: Option<SubjectMatch>,
     pub notify: Vec<String>,
@@ -167,8 +168,8 @@ pub struct Rule {
 /// How a rule matches the subject.
 #[derive(Debug, Clone)]
 pub enum SubjectMatch {
-    /// Case-insensitive substring; the needle is stored lowercased.
-    Contains(String),
+    /// Case-insensitive substrings, any of them; the needles are stored lowercased.
+    Contains(Vec<String>),
     /// Regex as written (case-sensitive unless it uses `(?i)`).
     Regex(Regex),
 }
@@ -316,15 +317,23 @@ struct RawNotifier {
 #[serde(deny_unknown_fields)]
 struct RawRule {
     name: String,
-    mailbox: Option<String>,
-    from: Option<String>,
+    mailbox: Option<OneOrMany>,
+    from: Option<OneOrMany>,
     to: Option<String>,
-    subject: Option<String>,
+    subject: Option<OneOrMany>,
     subject_regex: Option<String>,
     notify: Vec<String>,
     #[serde(default, rename = "continue")]
     continue_: bool,
     delete: Option<DeleteAction>,
+}
+
+/// A condition given as one string or a list of alternatives.
+#[derive(Deserialize)]
+#[serde(untagged, expecting = "expected a string or a list of strings")]
+enum OneOrMany {
+    One(String),
+    Many(Vec<String>),
 }
 
 /// Collects validation problems.
@@ -383,6 +392,40 @@ impl Issues {
         if value.trim().is_empty() {
             self.push(format!("{ctx}: `{field}` is empty"));
         }
+    }
+
+    /// The values of a condition; an empty list is reported.
+    fn values(&mut self, ctx: &str, field: &str, value: Option<OneOrMany>) -> Option<Vec<String>> {
+        let list = match value? {
+            OneOrMany::One(v) => vec![v],
+            OneOrMany::Many(list) => list,
+        };
+        if list.is_empty() {
+            self.push(format!(
+                "{ctx}: `{field}` is an empty list (it would match nothing; remove it instead)"
+            ));
+        }
+        Some(list)
+    }
+
+    /// The values of a text condition, lowercased; an empty one is reported.
+    fn text_values(
+        &mut self,
+        ctx: &str,
+        field: &str,
+        value: Option<OneOrMany>,
+    ) -> Option<Vec<String>> {
+        let problem = match &value {
+            Some(OneOrMany::Many(_)) => "has an empty value",
+            _ => "is empty",
+        };
+        let list = self.values(ctx, field, value)?;
+        if list.iter().any(String::is_empty) {
+            self.push(format!(
+                "{ctx}: `{field}` {problem} (it would match everything; remove it instead)"
+            ));
+        }
+        Some(list.iter().map(|v| v.to_lowercase()).collect())
     }
 
     fn unique_name(&mut self, seen: &mut HashSet<String>, kind: &str, name: &str) {
@@ -553,10 +596,11 @@ fn validate_rule(
 ) -> Option<Rule> {
     let ctx = format!("rule \"{}\"", r.name);
 
-    if let Some(m) = &r.mailbox
-        && !mailbox_names.contains(m)
-    {
-        issues.push(format!("{ctx}: unknown mailbox \"{m}\""));
+    let mailbox = issues.values(&ctx, "mailbox", r.mailbox);
+    for m in mailbox.iter().flatten() {
+        if !mailbox_names.contains(m) {
+            issues.push(format!("{ctx}: unknown mailbox \"{m}\""));
+        }
     }
     for n in &r.notify {
         if !notifier_names.contains(n) {
@@ -564,18 +608,11 @@ fn validate_rule(
         }
     }
 
-    let mut condition = |field: &str, value: Option<String>| -> Option<String> {
-        let v = value?;
-        if v.is_empty() {
-            issues.push(format!(
-                "{ctx}: `{field}` is empty (it would match everything; remove it instead)"
-            ));
-        }
-        Some(v.to_lowercase())
-    };
-    let from = condition("from", r.from);
-    let to = condition("to", r.to);
-    let subject_text = condition("subject", r.subject);
+    let from = issues.text_values(&ctx, "from", r.from);
+    let to = issues
+        .text_values(&ctx, "to", r.to.map(OneOrMany::One))
+        .and_then(|mut v| v.pop());
+    let subject_text = issues.text_values(&ctx, "subject", r.subject);
 
     let subject = match r.subject_regex {
         Some(pattern) => match Regex::new(&pattern) {
@@ -590,7 +627,7 @@ fn validate_rule(
 
     Some(Rule {
         name: r.name,
-        mailbox: r.mailbox,
+        mailbox,
         from,
         to,
         subject,
@@ -743,8 +780,8 @@ mod tests {
         assert_eq!(headers["Authorization"].expose(), "Bearer x");
 
         let r = &c.rules[0];
-        assert_eq!(r.from.as_deref(), Some("wordpress@example.com"));
-        assert!(matches!(&r.subject, Some(SubjectMatch::Contains(s)) if s == "wordfence"));
+        assert_eq!(r.from, Some(vec!["wordpress@example.com".to_string()]));
+        assert!(matches!(&r.subject, Some(SubjectMatch::Contains(s)) if s == &["wordfence"]));
         assert!(r.continue_);
         assert_eq!(r.delete, None);
 
@@ -885,6 +922,53 @@ mod tests {
             "rule \"r\": `from` is empty (it would match everything; remove it instead)"
         );
         assert!(issues[1].starts_with("rule \"re\": `subject_regex` is not a valid regex"));
+    }
+
+    #[test]
+    fn a_string_and_a_list_of_one_load_the_same() {
+        let load = |value: &str| {
+            let text = format!(
+                "{MINIMAL}\n[[rule]]\nname = \"r\"\nfrom = {value}\nsubject = {value}\nnotify = []\n"
+            );
+            Config::from_toml_str(&text, no_env)
+                .unwrap()
+                .rules
+                .remove(0)
+        };
+        let (one, list) = (load("\"Ab\""), load("[\"Ab\"]"));
+        assert_eq!(one.from, Some(vec!["ab".to_string()]));
+        assert_eq!(list.from, one.from);
+        for r in [one, list] {
+            assert!(matches!(&r.subject, Some(SubjectMatch::Contains(s)) if s == &["ab"]));
+        }
+    }
+
+    #[test]
+    fn bad_lists_are_rejected() {
+        let issues = invalid(&format!(
+            "{MINIMAL}\n[[rule]]\nname = \"r\"\nmailbox = [\"nope\", \"nada\"]\nfrom = []\nsubject = [\"a\", \"\"]\nnotify = []\n\n[[rule]]\nname = \"m\"\nmailbox = []\nnotify = []\n"
+        ));
+        assert_eq!(
+            issues,
+            vec![
+                "rule \"r\": unknown mailbox \"nope\"",
+                "rule \"r\": unknown mailbox \"nada\"",
+                "rule \"r\": `from` is an empty list (it would match nothing; remove it instead)",
+                "rule \"r\": `subject` has an empty value (it would match everything; remove it instead)",
+                "rule \"m\": `mailbox` is an empty list (it would match nothing; remove it instead)",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_condition_of_another_type_names_what_is_expected() {
+        let text = format!("{MINIMAL}\n[[rule]]\nname = \"r\"\nsubject = 1\nnotify = []\n");
+        match Config::from_toml_str(&text, no_env) {
+            Err(ConfigError::Parse(e)) => {
+                assert!(e.contains("expected a string or a list of strings"), "{e}")
+            }
+            other => panic!("expected Parse, got {other:?}"),
+        }
     }
 
     #[test]
