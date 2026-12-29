@@ -6,6 +6,9 @@ allowBuilds:
   esbuild: true
   workerd: true
 
-# svgo (via astro, in the EmDash plugin test harness) still pins css-select 6, which takes css-what 7
+# Fixed versions that the EmDash plugin test harness does not ask for yet; nothing here is shipped.
+# svgo (via astro) still pins css-select 6, which takes css-what 7 and domutils 3; emdash's Gutenberg import takes parse5 7
 overrides:
   css-what: ^8.1.0
+  domutils: ^4.1.0
+  parse5: ^8.1.1
