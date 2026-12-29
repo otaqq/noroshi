@@ -58,7 +58,7 @@ description = "Plugin Check (the WordPress.org directory's checks) on the files 
 dir = "wp/noroshi"
 run = [
   "npx -y @wordpress/env run cli wp plugin install plugin-check --activate",
-  "npx -y @wordpress/env run cli wp plugin check noroshi --exclude-directories=vendor,tests,dev,e2e,node_modules --exclude-files=composer.json,composer.lock,phpcs.xml.dist,phpstan.neon.dist,phpunit-wp.xml.dist,phpunit.xml.dist,README.md,.wp-env.json,.phpunit.result.cache",
+  "npx -y @wordpress/env run cli wp plugin check noroshi --exclude-directories=vendor,tests,dev,e2e,node_modules,translations --exclude-files=composer.json,composer.lock,phpcs.xml.dist,phpstan.neon.dist,phpunit-wp.xml.dist,phpunit.xml.dist,README.md,.wp-env.json,.phpunit.result.cache",
 ]
 
 [tasks.wp-assets]

@@ -1,0 +1,155 @@
+# Translation of Plugins - noroshi - Stable (latest release) in Japanese
+# This file is distributed under the same license as the Plugins - noroshi - Stable (latest release) package.
+msgid ""
+msgstr ""
+"PO-Revision-Date: 2026-12-29 14:07:23+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: GlotPress/4.1.0\n"
+"Language: ja_JP\n"
+"Project-Id-Version: Plugins - noroshi - Stable (latest release)\n"
+
+#: src/AdminPage.php:593
+msgid "Remove rule"
+msgstr "ルールを削除"
+
+#: src/AdminPage.php:591
+msgid "All mail"
+msgstr "すべてのメール"
+
+#: src/AdminPage.php:580
+msgid "Send to"
+msgstr "送り先"
+
+#: src/AdminPage.php:561
+msgid "Remove webhook"
+msgstr "Webhook を削除"
+
+#: src/AdminPage.php:561 src/AdminPage.php:593
+msgid "Remove"
+msgstr "削除"
+
+#: src/AdminPage.php:554
+msgid "Name"
+msgstr "名前"
+
+#: src/AdminPage.php:533
+msgid "Add rule"
+msgstr "ルールを追加"
+
+#: src/AdminPage.php:525
+msgid "A rule sends the mail whose subject contains any of its texts (one per line, case-insensitive) to the webhooks ticked in it. Without a text it sends all mail."
+msgstr "件名に語のどれかを含むメールを、チェックした Webhook に送ります。語は1行に1つで、大文字と小文字は区別しません。空のときは、すべてのメールを送ります。"
+
+#: src/AdminPage.php:524
+msgid "Rules"
+msgstr "ルール"
+
+#: src/AdminPage.php:523
+msgid "Add webhook"
+msgstr "Webhook を追加"
+
+#: src/AdminPage.php:523 src/AdminPage.php:533
+msgid "Add"
+msgstr "追加"
+
+#: src/AdminPage.php:514
+msgid "Webhooks"
+msgstr "Webhook"
+
+#: src/AdminPage.php:193
+msgid "There is no rule yet, so nothing is sent. Add one."
+msgstr "ルールがまだないため、何も送りません。ルールを追加してください。"
+
+#. translators: %s: the texts the rule looks for in the subject,
+#. comma-separated
+#: src/AdminPage.php:189
+msgid "No webhook chosen, so nothing is sent for: %s"
+msgstr "送り先の Webhook が選ばれていないため、送りません: %s"
+
+#. translators: %s: the webhook's name as typed
+#: src/AdminPage.php:165
+msgid "No webhook URL, left out: %s"
+msgstr "Webhook URL がないため保存しませんでした: %s"
+
+#: src/AdminPage.php:516
+msgid "webhook"
+msgstr "webhook"
+
+#. Plugin Name of the plugin
+#: noroshi.php
+msgid "noroshi"
+msgstr "noroshi"
+
+#. Plugin URI of the plugin
+#: noroshi.php
+msgid "https://github.com/otaqq/noroshi"
+msgstr "https://github.com/otaqq/noroshi"
+
+#. Description of the plugin
+#: noroshi.php
+msgid "Forwards alert emails sent by WordPress (security plugins, backups, updates) to Slack, Discord or a webhook."
+msgstr "WordPress が送る通知メール (セキュリティプラグイン、バックアップ、更新) を Slack・Discord・Webhook へ転送します。"
+
+#. Author of the plugin
+#: noroshi.php
+msgid "otaqq"
+msgstr "otaqq"
+
+#: src/AdminPage.php:353
+msgid "noroshi test"
+msgstr "noroshi のテスト"
+
+#. translators: 1: site name, 2: site URL
+#: src/AdminPage.php:355
+msgid "A test notification from %1$s (%2$s)."
+msgstr "%1$s (%2$s) からのテスト通知です。"
+
+#. translators: 1: webhook name and host, 2: the error
+#: src/AdminPage.php:371
+msgid "%s: sent"
+msgstr "%s: 送信しました"
+
+#. translators: 1: webhook name and host, 2: the error
+#: src/AdminPage.php:371
+msgid "%1$s: failed, %2$s"
+msgstr "%1$s: 送信に失敗しました (%2$s)"
+
+#: src/AdminPage.php:402
+msgid "Settings saved."
+msgstr "設定を保存しました。"
+
+#: src/AdminPage.php:438
+msgid "Add a webhook URL first."
+msgstr "先に Webhook URL を登録してください。"
+
+#: src/AdminPage.php:590
+msgid "Subject contains"
+msgstr "件名に含む語"
+
+#: src/AdminPage.php:475
+msgid "Save"
+msgstr "保存"
+
+#: src/AdminPage.php:480
+msgid "Send test"
+msgstr "テスト送信"
+
+#: src/AdminPage.php:636
+msgid "Sorry, you are not allowed to manage options for this site."
+msgstr "このサイトのオプションを管理する権限がありません。"
+
+#. translators: %s: the URL as typed
+#: src/AdminPage.php:172
+msgid "Not an http or https URL, left out: %s"
+msgstr "URL が http・https ではないため保存しませんでした: %s"
+
+#: src/AdminPage.php:558
+msgid "Webhook URL"
+msgstr "Webhook URL"
+
+#: src/AdminPage.php:515
+msgid "Slack and Discord webhooks are recognised by their URL; any other URL receives JSON."
+msgstr "Slack と Discord の Webhook は URL から判別します。それ以外の URL には JSON を送ります。"

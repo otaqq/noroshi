@@ -1,0 +1,205 @@
+# Translation of Plugins - noroshi - Stable Readme (latest release) in Japanese
+# This file is distributed under the same license as the Plugins - noroshi - Stable Readme (latest release) package.
+msgid ""
+msgstr ""
+"PO-Revision-Date: 2026-12-29 14:05:41+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: GlotPress/4.1.0\n"
+"Language: ja_JP\n"
+"Project-Id-Version: Plugins - noroshi - Stable Readme (latest release)\n"
+
+#. Short description.
+#, gp-priority: high
+msgid "Forwards alert emails sent by WordPress to Slack, Discord or a webhook."
+msgstr "WordPress が送る通知メールを Slack・Discord・Webhook へ転送します。"
+
+#. Plugin name.
+#, gp-priority: high
+msgid "noroshi"
+msgstr "noroshi"
+
+#. Found in faq paragraph.
+msgid "Yes. Add a webhook for each channel, then a rule for each kind of mail, and tick the webhooks it goes to. Mail that matches several rules goes to the webhooks of all of them, once each."
+msgstr "はい。チャンネルごとに Webhook を、メールの種類ごとにルールを追加し、送り先の Webhook にチェックを入れてください。複数のルールに合うメールは、それぞれの送り先すべてに1通ずつ送ります。"
+
+#. Found in faq header.
+msgid "Can different mail go to different channels?"
+msgstr "メールの種類ごとに、別のチャンネルへ送れますか ?"
+
+#. Found in installation list item.
+msgid "Press Send test to check each webhook."
+msgstr "「テスト送信」を押して、それぞれの Webhook に届くか確かめます。"
+
+#. Found in installation list item.
+msgid "The + buttons add another webhook or rule, and − removes one. Everything takes effect with Save."
+msgstr "+ ボタンで Webhook やルールを追加し、− ボタンで削除します。変更は「保存」を押すと反映されます。"
+
+#. Found in installation list item.
+msgid "Under Rules, tick the webhooks to send to, and enter what the subject must contain, one text per line. One of them is enough, and upper and lower case are the same. Leave it empty for all mail."
+msgstr "「ルール」で送り先の Webhook にチェックを入れ、件名に含む語を1行に1つ入力します。どれか1つを含めば送ります。大文字と小文字は区別しません。すべてのメールを送るときは空のままにします。"
+
+#. Found in installation list item.
+msgid "Under Webhooks, enter a name of your choice and the webhook URL. How to get one for Slack or Discord is in the FAQ."
+msgstr "「Webhook」に、好きな名前と Webhook URL を入力します。Slack と Discord の URL の取得方法は FAQ をご覧ください。"
+
+#. Found in installation list item.
+msgid "Open Settings → noroshi."
+msgstr "「設定」→「noroshi」を開きます。"
+
+#. Found in installation list item.
+msgid "In Plugins → Add New Plugin, search for \"noroshi\", install and activate it."
+msgstr "「プラグイン」→「プラグインを追加」で「noroshi」を検索し、インストールして有効化します。"
+
+#. Found in description list item.
+msgid "Add rules: what the subject must contain (for example \"Wordfence\", or nothing for all mail) and which webhooks to send it to. Security alerts can go to one channel and contact forms to another, or to both."
+msgstr "ルールを追加: 件名に含む語 (例: 「Wordfence」。空ならすべてのメール) と、送り先の Webhook を選びます。セキュリティの通知と問い合わせを、別々のチャンネルにも、両方にも送れます。"
+
+#. Screenshot description.
+msgid "Settings → noroshi: the webhooks, and the rules that say which mail goes to which of them."
+msgstr "設定 → noroshi: Webhook と、どのメールをどの Webhook に送るかを決めるルール。"
+
+#. Found in faq paragraph.
+msgid "On GitHub: https://github.com/otaqq/noroshi/issues"
+msgstr "GitHub へどうぞ: https://github.com/otaqq/noroshi/issues"
+
+#. Found in faq header.
+msgid "Where do I report a problem?"
+msgstr "問題はどこに報告すればよいですか ?"
+
+#. Found in faq header.
+msgid "What does a notification look like?"
+msgstr "通知はどのように表示されますか ?"
+
+#. Found in faq header.
+msgid "How do I get a Discord webhook URL?"
+msgstr "Discord の Webhook URL はどうやって取得しますか ?"
+
+#. Found in faq header.
+msgid "How do I get a Slack webhook URL?"
+msgstr "Slack の Webhook URL はどうやって取得しますか ?"
+
+#. Found in description paragraph.
+msgid "Source code, issues, and noroshi for other places (a watcher for any IMAP mailbox, an EmDash plugin): <a href=\"https://github.com/otaqq/noroshi\">github.com/otaqq/noroshi</a>."
+msgstr "ソースコード、Issue、ほかの環境向けの noroshi (任意の IMAP メールボックスを監視するもの、EmDash プラグイン): <a href=\"https://github.com/otaqq/noroshi\">github.com/otaqq/noroshi</a>"
+
+#. Screenshot description.
+msgid "A notification in Discord."
+msgstr "Discord に届いた通知。"
+
+#. Screenshot description.
+msgid "A notification in Slack."
+msgstr "Slack に届いた通知。"
+
+#. Found in faq paragraph.
+msgid "In the server settings, Integrations → Webhooks → New Webhook. Pick the channel and press Copy Webhook URL (https://discord.com/api/webhooks/…). You need the Manage Webhooks permission. Discord's guide: https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks"
+msgstr "サーバー設定の「連携サービス」→「ウェブフック」→「新しいウェブフック」で作ります。チャンネルを選び、「ウェブフック URL をコピー」を押します。URL は https://discord.com/api/webhooks/… の形です。「ウェブフックの管理」の権限が必要です。Discord の説明: https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks"
+
+#. Found in faq paragraph.
+msgid "At https://api.slack.com/apps, create an app (\"From scratch\") in your workspace. Under Incoming Webhooks, turn them on, add a webhook for the channel, and copy its URL (https://hooks.slack.com/services/…). Slack's guide: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/"
+msgstr "まず https://api.slack.com/apps で、ワークスペースにアプリを作ります (\"From scratch\")。Incoming Webhooks を有効にし、チャンネルの Webhook を追加して、その URL をコピーします。URL は https://hooks.slack.com/services/… の形です。Slack の説明: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/"
+
+#. Found in faq paragraph.
+msgid "The mail's subject as the title, its body, and the From and To addresses, the time and the matching rule. See the screenshots. Any other URL receives the same as JSON: https://github.com/otaqq/noroshi/blob/main/docs/notifiers.md"
+msgstr "メールの件名を見出しにして、本文、From と To のアドレス、時刻、一致したルールを送ります。スクリーンショットをご覧ください。それ以外の URL には同じ内容を JSON で送ります: https://github.com/otaqq/noroshi/blob/main/docs/notifiers.md"
+
+#. Found in description paragraph.
+msgid "Security plugins, backups and updates tell you about problems by email, and email is where alerts go to be ignored. noroshi watches the mail WordPress sends and forwards the messages that match your rules to the chat apps you actually look at."
+msgstr "セキュリティプラグイン、バックアップ、更新は、問題をメールで知らせます。しかしメールの通知は見落とされがちです。noroshi は WordPress が送るメールを見て、条件に合うものを、ふだん見ているチャットアプリへ転送します。"
+
+#. Found in description list item.
+msgid "A webhook: any URL you enter, run by you or by a service you choose."
+msgstr "Webhook: 入力した任意の URL。あなた自身か、あなたが選んだサービスが運用するもの。"
+
+#. Found in description list item.
+msgid "Discord, through the channel webhook URL you enter. <a href=\"https://discord.com/terms\">Terms of service</a>, <a href=\"https://discord.com/privacy\">privacy policy</a>."
+msgstr "Discord: 入力したチャンネルの Webhook URL を通して送ります。<a href=\"https://discord.com/terms\">利用規約</a>、<a href=\"https://discord.com/privacy\">プライバシーポリシー</a>。"
+
+#. Found in description list item.
+msgid "Slack, through the incoming webhook URL you enter. <a href=\"https://slack.com/terms-of-service\">Terms of service</a>, <a href=\"https://slack.com/trust/privacy/privacy-policy\">privacy policy</a>."
+msgstr "Slack: 入力した Incoming Webhook の URL を通して送ります。<a href=\"https://slack.com/terms-of-service\">利用規約</a>、<a href=\"https://slack.com/trust/privacy/privacy-policy\">プライバシーポリシー</a>。"
+
+#. Found in description list item.
+msgid "English and Japanese."
+msgstr "英語と日本語。"
+
+#. Found in description list item.
+msgid "Nothing is forwarded until you add a webhook URL."
+msgstr "Webhook URL を登録するまでは何も転送しません。"
+
+#. Found in description list item.
+msgid "The mail itself is still sent as usual. A notification that fails for a passing reason is sent again after 1, 5 and 25 minutes."
+msgstr "メール自体はいつもどおり送られます。一時的な理由で失敗した通知は、1 分後、5 分後、25 分後に送り直します。"
+
+#. Found in description header.
+msgid "External services"
+msgstr "外部サービス"
+
+#. Found in description paragraph.
+msgid "noroshi sends notifications only to the services you configure, and only for mail that matches a rule you set for them. Each notification contains the mail's subject, body, From and To addresses, the time and the matching rule. Nothing else is sent, and nothing is sent anywhere else."
+msgstr "noroshi は、設定した送り先にだけ、設定したルールに合うメールについてだけ通知します。通知に含むのは、メールの件名、本文、From と To のアドレス、時刻、一致したルールです。それ以外のものは送らず、ほかの場所にも送りません。"
+
+#. Found in description list item.
+msgid "A test button sends a test notification to every webhook."
+msgstr "テスト送信のボタンで、すべての Webhook にテスト通知を送れます。"
+
+#. Found in description list item.
+msgid "Settings → noroshi: add your webhooks, each with a name. Slack and Discord are recognised by their URL; any other URL receives JSON."
+msgstr "設定 → noroshi: 名前を付けて Webhook を追加します。Slack と Discord は URL から判別します。それ以外の URL には JSON を送ります。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "Settings of earlier versions keep working as they are."
+msgstr "以前のバージョンの設定は、そのまま使えます。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "Webhooks have names, and the settings page has buttons to add and remove webhooks and rules."
+msgstr "Webhook に名前を付けられるようにし、設定画面に Webhook とルールの追加・削除ボタンを付けました。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "Rules choose the webhooks they send to, so security alerts and contact forms can go to different channels, or to both."
+msgstr "ルールごとに送り先の Webhook を選べるようにしました。セキュリティの通知と問い合わせを、別々のチャンネルにも、両方にも送れます。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "A FAQ on getting a Slack or Discord webhook URL, screenshots of a notification in Slack and in Discord, and a link to the source on GitHub."
+msgstr "Slack・Discord の Webhook URL の取得方法の FAQ、Slack と Discord に届いた通知のスクリーンショット、GitHub のソースへのリンクを追加。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "Fix: in Slack, the mail body lost its line breaks and showed as one paragraph. The body is now sent as rich text, which keeps them."
+msgstr "修正: Slack でメール本文の改行が消え、1 つの段落になっていました。本文をリッチテキストで送るようにし、改行が残るようにしました。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "First release."
+msgstr "最初のリリース。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "Plugin files refuse direct access."
+msgstr "プラグインのファイルへの直接アクセスを拒否するようにしました。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "Tested up to WordPress 7.2."
+msgstr "WordPress 7.2 まで動作確認。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "Translations are no longer bundled; WordPress.org provides them."
+msgstr "翻訳を同梱しないようにしました。翻訳は WordPress.org から配布されます。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "Notifications are sent with wp_safe_remote_post(), so private and loopback addresses are refused."
+msgstr "通知を wp_safe_remote_post() で送るようにしました。プライベートアドレスとループバックアドレスへは送りません。"
+
+#. Found in changelog list item.
+#, gp-priority: low
+msgid "Fix: a queued retry could go to another webhook URL after the URLs were reordered or one was removed. Webhooks are now named after their URL."
+msgstr "修正: URL を並べ替えたり 1 つ削除したりすると、再送待ちの通知が別の Webhook URL に送られることがありました。Webhook の名前を URL から作るようにしました。"

@@ -1,8 +1,9 @@
 name: release-wp
 
 # On a tag wp-v1.2.3 (or wp-v1.2.3-rc.1) of the WordPress plugin: the installable zip (a noroshi/ folder with the plugin
-# files only) and its SHA256SUMS on a GitHub Release, and, except for a pre-release, the same files in the WordPress.org
-# plugin directory (SVN trunk and tags/1.2.3, with the directory page's images in assets/). GitHub only.
+# files only), the Japanese translations to import on translate.wordpress.org, and their SHA256SUMS on a GitHub Release,
+# and, except for a pre-release, the plugin files in the WordPress.org plugin directory (SVN trunk and tags/1.2.3, with
+# the directory page's images in assets/). GitHub only.
 on:
   push:
     tags: ["wp-v*.*.*"]
@@ -38,7 +39,8 @@ jobs:
           cp -r wp/noroshi/noroshi.php wp/noroshi/src wp/noroshi/readme.txt wp/noroshi/LICENSE out/noroshi/
           cd out
           zip -r "noroshi-$GITHUB_REF_NAME.zip" noroshi
-          sha256sum "noroshi-$GITHUB_REF_NAME.zip" > SHA256SUMS
+          cp ../wp/noroshi/translations/*.po .
+          sha256sum "noroshi-$GITHUB_REF_NAME.zip" *.po > SHA256SUMS
           unzip -l "noroshi-$GITHUB_REF_NAME.zip"
           cat SHA256SUMS
       # Skips a version that is already in the directory, so a failed run can be run again
@@ -59,4 +61,4 @@ jobs:
         run: |
           pre=; test "${{ steps.version.outputs.prerelease }}" = true && pre=--prerelease
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --generate-notes $pre \
-            --title "wp:${GITHUB_REF_NAME#wp-v}" "noroshi-$GITHUB_REF_NAME.zip" SHA256SUMS
+            --title "wp:${GITHUB_REF_NAME#wp-v}" "noroshi-$GITHUB_REF_NAME.zip" *.po SHA256SUMS
