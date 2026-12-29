@@ -44,6 +44,10 @@
 
 - A rule's `mailbox`, `from` and `subject` take several values ([config.md](config.md), "Several values").
 
+## `noroshi-core` (Rust)
+
+- The delivery part of the watcher split into its own crate, for other Rust applications (design.md, "`noroshi-core` notes"). Used by git revision; crates.io once the interface has settled.
+
 ## `noroshi-wp` v0.1 (released)
 
 Design: design.md, "WordPress notes".

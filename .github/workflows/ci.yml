@@ -26,6 +26,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # On its own: a workspace build also turns on the features the watcher asks for
+      - run: cargo test -p noroshi-core --locked
 
   # The watcher against a real IMAP server: Dovecot with IDLE, MOVE, UIDPLUS and a SPECIAL-USE \Trash folder
   imap:

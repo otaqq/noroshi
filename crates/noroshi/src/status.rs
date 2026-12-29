@@ -310,7 +310,7 @@ impl History {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Secret;
+    use noroshi_core::Secret;
 
     fn mailbox(name: &str, port: u16) -> Mailbox {
         Mailbox {

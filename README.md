@@ -17,6 +17,7 @@ noroshi is one repository with one configuration model and several front ends, e
 | Component | Path | Language | Catches mail by | Status |
 |---|---|---|---|---|
 | `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | v0.3 |
+| `noroshi-core` | [crates/noroshi-core](crates/noroshi-core) | Rust | — (library: send to a chat app from your own code) | by git revision |
 | `noroshi-wp` | [wp/noroshi](wp/noroshi) | PHP | Hooking WordPress `wp_mail` | wp-v0.1.3 |
 | `@noroshi/core` | [packages/core](packages/core) | TypeScript | — (library: call `notify()` yourself, e.g. from Astro) | [npm](https://www.npmjs.com/package/@noroshi/core) 0.1.1 |
 | `noroshi-emdash` | [packages/emdash](packages/emdash) | TypeScript | Hooking EmDash `email:afterSend` | [registry](https://plugins.emdashcms.com/plugins/@otaqq.bsky.social/noroshi) 0.1.2 |
@@ -138,6 +139,7 @@ Apache License 2.0, except where a component says otherwise. See [LICENSE](LICEN
 | Component | License |
 |---|---|
 | `noroshi` | Apache-2.0 |
+| `noroshi-core` ([crates/noroshi-core](crates/noroshi-core)) | MIT ([LICENSE-MIT](crates/noroshi-core/LICENSE-MIT)) or Apache-2.0 ([LICENSE-APACHE](crates/noroshi-core/LICENSE-APACHE)), at your option |
 | `@noroshi/core` ([packages/core](packages/core)) | MIT ([packages/core/LICENSE](packages/core/LICENSE)) |
 | `noroshi-emdash` ([packages/emdash](packages/emdash)) | MIT ([packages/emdash/LICENSE](packages/emdash/LICENSE)) |
 | `noroshi-wp` ([wp/noroshi](wp/noroshi)) | GPL-2.0-or-later ([wp/noroshi/LICENSE](wp/noroshi/LICENSE)) |

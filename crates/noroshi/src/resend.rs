@@ -126,10 +126,10 @@ impl Handler for Retry<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Config, Mailbox, Secret};
-    use crate::notify::{RetryPolicy, Sender};
+    use crate::config::{Config, Mailbox};
     use crate::status::Resend;
     use crate::watch::TlsConnector;
+    use noroshi_core::{RetryPolicy, Secret, Sender};
     use std::time::SystemTime;
 
     fn mailbox(name: &str, port: u16) -> Mailbox {

@@ -11,10 +11,10 @@ use futures_util::future::join_all;
 
 use crate::config::{Config, DeleteAction, Notifier, Rule};
 use crate::mail::ParsedMail;
-use crate::notify::{SendError, Sender};
 use crate::rules::{Decision, evaluate};
 use crate::status::{History, Notification, NotifierResult, Resend};
 use crate::watch::{Handler, Incoming};
+use noroshi_core::{SendError, Sender};
 
 /// Routes mail to notifiers according to the rules. Cheap to share behind an `Arc`.
 #[derive(Debug)]
@@ -134,7 +134,7 @@ impl Dispatcher {
             let result = match self.notifiers.get(&notifier) {
                 Some(n) => {
                     self.sender
-                        .send(n, &mail.notification(&rule, mailbox))
+                        .send(&n.target, &mail.notification(&rule, mailbox))
                         .await
                 }
                 None => Err(SendError::Client(format!(
@@ -212,7 +212,7 @@ impl Handler for Dispatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::notify::RetryPolicy;
+    use noroshi_core::RetryPolicy;
     use serde_json::Value;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};

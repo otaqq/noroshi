@@ -29,6 +29,7 @@ noroshi relays such emails to a chat app quickly, with filtering so that only al
 | Component | Where it catches mail | Why it exists |
 |---|---|---|
 | `noroshi` (Rust) | Any mailbox via IMAP IDLE | The universal path. Works with anything that can send email, including systems you cannot modify. |
+| `noroshi-core` (Rust) | — | The delivery part of the watcher as a crate of its own, for Rust applications that send notifications without mail. |
 | `noroshi-wp` (PHP) | WordPress `wp_mail` | Shared hosting usually cannot run a daemon; a plugin can. Also the fastest path: no mailbox round trip. |
 | `@noroshi/core` (TS) | — | Notifier and rule implementation for JavaScript runtimes. Frameworks without a mail hook (Astro, plain Node) call `notify()` directly. |
 | `noroshi-emdash` (TS) | EmDash `email:afterSend` | Thin adapter from EmDash's email hooks to `@noroshi/core`. |
@@ -72,12 +73,21 @@ noroshi relays such emails to a chat app quickly, with filtering so that only al
 
 The tempting failure mode is "a noroshi library for every language and framework". That multiplies notifier implementations and their bugs. The rule:
 
-1. Notifier logic exists in exactly three implementations: Rust (watcher), PHP (WordPress), TypeScript (core). They are kept in lockstep by the shared spec in [config.md](config.md) and [notifiers.md](notifiers.md), and by shared test fixtures in `fixtures/`: rule matching (`rules/`), mail decoding (`mail/`, watcher only) and notifier payloads (`payloads/`, added with `noroshi-wp`).
+1. Notifier logic exists in exactly three implementations: Rust (`noroshi-core`, used by the watcher), PHP (WordPress), TypeScript (core). They are kept in lockstep by the shared spec in [config.md](config.md) and [notifiers.md](notifiers.md), and by shared test fixtures in `fixtures/`: rule matching (`rules/`), mail decoding (`mail/`, watcher only) and notifier payloads (`payloads/`, added with `noroshi-wp`).
 2. Every other environment integrates through one of:
    - email (the IMAP watcher), or
    - the `noroshi send` CLI subcommand, which any language can shell out to.
 3. New frameworks get *adapters* (thin glue to an existing implementation), never new notifier code.
-4. The Rust implementation is also published as a library crate, so Rust web frameworks (actix-web, axum, …) use it directly.
+4. Rust applications (actix-web, axum, …) use the Rust implementation directly, through the `noroshi-core` crate.
+
+### `noroshi-core` notes
+
+- **What it holds:** the payloads, the text limits and escaping, delivery with retries, and the TLS configuration. Rules, history, queues and the configuration file stay in the watcher or the application. It does not depend on the IMAP, mail parsing, web or command line crates.
+- **Checked targets:** `Target::slack(url)` and the other constructors refuse an empty URL, one that cannot be parsed, and one that is not `http(s)://`, so an application can reject it before saving it. The watcher builds the variants directly and still checks only that the URL is not empty: a stricter `noroshi check` would refuse configurations that load today.
+- **Failures:** `SendError` gives `is_retryable()`, `status()` and `retry_after()`. An application with its own queue passes a `RetryPolicy` with no delays and gets the result of the single attempt. No error contains the URL.
+- **Nothing process-wide:** it installs no rustls provider and no tracing subscriber, and reads no environment variables or files itself. The one exception is reqwest's own handling of the proxy variables (`HTTPS_PROXY` and so on), as in the watcher.
+- **`User-Agent`:** `noroshi-core/X.Y.Z`, or the application's own through `Sender::with_user_agent`; the watcher sends `noroshi/X.Y.Z`.
+- **Room to grow:** `Notification`, `Target` and `SendError` are `#[non_exhaustive]`, so a new field or variant does not break applications.
 
 ### Rejected: a C ABI shared library
 

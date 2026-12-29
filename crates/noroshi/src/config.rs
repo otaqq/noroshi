@@ -6,10 +6,10 @@
 //! Secrets given as `X_env` are resolved from the environment at load time.
 
 use std::collections::{BTreeMap, HashSet};
-use std::fmt;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+use noroshi_core::{NotifierKind, Secret, Target};
 use regex::Regex;
 use serde::Deserialize;
 
@@ -66,70 +66,6 @@ pub struct Notifier {
     pub target: Target,
 }
 
-/// Where and how a notifier delivers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Target {
-    Slack {
-        url: Secret,
-    },
-    Discord {
-        url: Secret,
-    },
-    Teams {
-        url: Secret,
-    },
-    GoogleChat {
-        url: Secret,
-    },
-    Telegram {
-        token: Secret,
-        chat_id: String,
-    },
-    Webhook {
-        url: Secret,
-        headers: BTreeMap<String, Secret>,
-    },
-}
-
-impl Target {
-    /// The `type` value used in the configuration file.
-    pub fn kind(&self) -> NotifierKind {
-        match self {
-            Target::Slack { .. } => NotifierKind::Slack,
-            Target::Discord { .. } => NotifierKind::Discord,
-            Target::Teams { .. } => NotifierKind::Teams,
-            Target::GoogleChat { .. } => NotifierKind::GoogleChat,
-            Target::Telegram { .. } => NotifierKind::Telegram,
-            Target::Webhook { .. } => NotifierKind::Webhook,
-        }
-    }
-}
-
-/// The notifier `type` field.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum NotifierKind {
-    Slack,
-    Discord,
-    Teams,
-    GoogleChat,
-    Telegram,
-    Webhook,
-}
-
-impl fmt::Display for NotifierKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            NotifierKind::Slack => "slack",
-            NotifierKind::Discord => "discord",
-            NotifierKind::Teams => "teams",
-            NotifierKind::GoogleChat => "google-chat",
-            NotifierKind::Telegram => "telegram",
-            NotifierKind::Webhook => "webhook",
-        })
-    }
-}
-
 /// What a rule does to a matched message after its notifiers succeeded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -172,27 +108,6 @@ pub enum SubjectMatch {
     Contains(Vec<String>),
     /// Regex as written (case-sensitive unless it uses `(?i)`).
     Regex(Regex),
-}
-
-/// A secret value. `Debug` never prints it.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Secret(String);
-
-impl Secret {
-    pub fn new(value: impl Into<String>) -> Self {
-        Secret(value.into())
-    }
-
-    /// The secret itself. Do not log the result.
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for Secret {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Secret(***)")
-    }
 }
 
 /// Why a configuration could not be loaded.
@@ -364,9 +279,9 @@ impl Issues {
                 self.push(format!("{ctx}: `{field}` is empty"));
                 None
             }
-            (Some(v), None) => Some(Secret(v)),
+            (Some(v), None) => Some(Secret::new(v)),
             (None, Some(name)) => match env(&name).filter(|v| !v.is_empty()) {
-                Some(v) => Some(Secret(v)),
+                Some(v) => Some(Secret::new(v)),
                 None => {
                     self.push(format!(
                         "{ctx}: environment variable {name} (from `{field}_env`) is not set or empty"
@@ -575,7 +490,7 @@ fn validate_notifier(
                         .headers
                         .unwrap_or_default()
                         .into_iter()
-                        .map(|(k, v)| (k, Secret(v)))
+                        .map(|(k, v)| (k, Secret::new(v)))
                         .collect(),
                 },
                 NotifierKind::Telegram => unreachable!("handled above"),

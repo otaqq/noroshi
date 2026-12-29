@@ -6,8 +6,8 @@
 
 use mail_parser::MessageParser;
 
-use crate::notify::Notification;
 use crate::rules::MailMeta;
+use noroshi_core::Notification;
 
 /// A decoded message.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -78,15 +78,13 @@ impl ParsedMail {
 
     /// The notification for one notifier, sent because of `rule`.
     pub fn notification(&self, rule: &str, mailbox: Option<&str>) -> Notification {
-        Notification {
-            title: self.subject.clone(),
-            body: self.body.clone(),
-            from: self.from.clone(),
-            to: self.to.clone(),
-            date: self.date.clone(),
-            rule: rule.to_string(),
-            mailbox: mailbox.map(str::to_string),
-        }
+        let mut n = Notification::new(&self.subject).body(&self.body);
+        n.from = self.from.clone();
+        n.to = self.to.clone();
+        n.date = self.date.clone();
+        n.rule = rule.to_string();
+        n.mailbox = mailbox.map(str::to_string);
+        n
     }
 }
 

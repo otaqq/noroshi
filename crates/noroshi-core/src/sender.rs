@@ -1,20 +1,20 @@
 //! Delivering notifications: one message becomes one HTTP POST per notifier.
 //!
-//! [`payload`] builds the vendor-specific request; [`Sender`] posts it with a
+//! [`crate::payload`] builds the vendor-specific request; [`Sender`] posts it with a
 //! retry policy. Error messages never contain the notifier URL, because the
 //! URL is the secret for most chat webhooks (and holds the bot token for Telegram).
 
-pub mod payload;
-
 use std::time::Duration;
 
-use crate::config::Notifier;
-use payload::Request;
+use crate::Target;
+use crate::payload::{self, Request};
 
-/// What gets sent: one forwarded mail (or one direct `notify()` call).
+/// What gets sent. Start from [`Notification::new`]; the other fields describe
+/// a forwarded mail, and an empty one is left out of the message.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Notification {
-    /// The mail subject.
+    /// The title; the subject of a mail.
     pub title: String,
     /// The plain-text body.
     pub body: String,
@@ -30,7 +30,24 @@ pub struct Notification {
     pub mailbox: Option<String>,
 }
 
-/// How long to wait before each retry. `delays.len()` is the number of retries.
+impl Notification {
+    /// A notification with this title and nothing else.
+    pub fn new(title: impl Into<String>) -> Notification {
+        Notification {
+            title: title.into(),
+            ..Default::default()
+        }
+    }
+
+    /// Sets the plain-text body.
+    pub fn body(mut self, body: impl Into<String>) -> Notification {
+        self.body = body.into();
+        self
+    }
+}
+
+/// How long to wait before each retry. `delays.len()` is the number of retries;
+/// with no delays, a failure is returned at once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RetryPolicy {
     pub delays: Vec<Duration>,
@@ -58,6 +75,7 @@ const ERROR_BODY_LIMIT: usize = 300;
 
 /// Why a delivery failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum SendError {
     /// The server answered with a non-2xx status.
     #[error("HTTP {status}{}", if body.is_empty() { String::new() } else { format!(": {body}") })]
@@ -83,6 +101,22 @@ impl SendError {
             SendError::Client(_) => false,
         }
     }
+
+    /// The HTTP status, when the server answered.
+    pub fn status(&self) -> Option<u16> {
+        match self {
+            SendError::Status { status, .. } => Some(*status),
+            _ => None,
+        }
+    }
+
+    /// The server's `Retry-After`, when it gave one in seconds.
+    pub fn retry_after(&self) -> Option<Duration> {
+        match self {
+            SendError::Status { retry_after, .. } => *retry_after,
+            _ => None,
+        }
+    }
 }
 
 /// Posts notifications. Cheap to clone; clones share one connection pool.
@@ -96,21 +130,26 @@ impl Sender {
     /// Creates a sender that trusts the Mozilla root certificates bundled in
     /// the binary (`webpki-roots`), so it needs no CA files on the host.
     pub fn new(retry: RetryPolicy) -> Result<Sender, SendError> {
+        Sender::with_user_agent(retry, concat!("noroshi-core/", env!("CARGO_PKG_VERSION")))
+    }
+
+    /// [`Sender::new`] with the application's own `User-Agent`.
+    pub fn with_user_agent(retry: RetryPolicy, user_agent: &str) -> Result<Sender, SendError> {
         let tls = crate::tls::client_config().map_err(|e| SendError::Client(e.to_string()))?;
 
         let client = reqwest::Client::builder()
             .tls_backend_preconfigured(tls)
             .timeout(REQUEST_TIMEOUT)
-            .user_agent(concat!("noroshi/", env!("CARGO_PKG_VERSION")))
+            .user_agent(user_agent)
             .build()
             .map_err(|e| SendError::Client(error_chain(&e.without_url())))?;
         Ok(Sender { client, retry })
     }
 
-    /// Delivers `n` through `notifier`, retrying retryable failures.
+    /// Delivers `n` to `target`, retrying retryable failures.
     /// Returns the last error when every attempt failed.
-    pub async fn send(&self, notifier: &Notifier, n: &Notification) -> Result<(), SendError> {
-        let request = payload::build(&notifier.target, n);
+    pub async fn send(&self, target: &Target, n: &Notification) -> Result<(), SendError> {
+        let request = payload::build(target, n);
         let mut delays = self.retry.delays.iter();
         loop {
             let err = match self.post(&request).await {
@@ -176,7 +215,7 @@ fn error_chain(e: &dyn std::error::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Secret, Target};
+    use crate::Secret;
     use std::collections::BTreeMap;
     use wiremock::matchers::{body_partial_json, header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -188,14 +227,12 @@ mod tests {
         .unwrap()
     }
 
-    fn webhook(server: &MockServer, headers: BTreeMap<String, Secret>) -> Notifier {
-        Notifier {
-            name: "hook".into(),
-            target: Target::Webhook {
-                url: Secret::new(format!("{}/secret-token", server.uri())),
-                headers,
-            },
-        }
+    fn webhook(server: &MockServer, headers: BTreeMap<String, Secret>) -> Target {
+        Target::webhook(
+            Secret::new(format!("{}/secret-token", server.uri())),
+            headers,
+        )
+        .unwrap()
     }
 
     fn sample() -> Notification {
@@ -311,19 +348,34 @@ mod tests {
             retry_after: Some(Duration::from_secs(3)),
         };
         assert!(err.is_retryable());
+        assert_eq!(err.status(), Some(429));
+        assert_eq!(err.retry_after(), Some(Duration::from_secs(3)));
+    }
+
+    #[tokio::test]
+    async fn sends_the_given_user_agent() {
+        let server = MockServer::start().await;
+        Mock::given(header("user-agent", "app/1.2"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Sender::with_user_agent(RetryPolicy { delays: vec![] }, "app/1.2")
+            .unwrap()
+            .send(&webhook(&server, BTreeMap::new()), &sample())
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
     async fn transport_errors_do_not_reveal_the_url() {
         // Nothing listens on port 9 of 127.0.0.1 (discard), so the connection is refused.
-        let notifier = Notifier {
-            name: "hook".into(),
-            target: Target::Webhook {
-                url: Secret::new("http://127.0.0.1:9/secret-token"),
-                headers: BTreeMap::new(),
-            },
-        };
-        let err = no_wait(1).send(&notifier, &sample()).await.unwrap_err();
+        let target = Target::webhook(
+            Secret::new("http://127.0.0.1:9/secret-token"),
+            BTreeMap::new(),
+        )
+        .unwrap();
+        let err = no_wait(1).send(&target, &sample()).await.unwrap_err();
         assert!(matches!(err, SendError::Transport(_)), "{err:?}");
         let text = err.to_string();
         assert!(!text.contains("secret-token"), "{text}");

@@ -1,0 +1,23 @@
+[package]
+name = "noroshi-core"
+version = "0.1.0"
+description = "Send notifications to Slack, Discord, Teams and other chat apps: the delivery part of noroshi"
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+authors.workspace = true
+repository.workspace = true
+# Used by git revision for now, not published to crates.io
+publish = false
+
+[dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["time"] }
+webpki-roots = "1.0.12"
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
+wiremock = "0.6.5"

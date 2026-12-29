@@ -40,6 +40,7 @@ A webhook URL is a secret: anyone who has it can post to the channel. Keep it ou
 - Error messages keep the status and up to 300 characters of the response body, and never the URL: for most chat webhooks the URL is the secret, and for Telegram it contains the bot token.
 - The WordPress plugin makes one attempt with a 5 s timeout and retries from WP-Cron instead (see design.md, "WordPress notes"); which failures are retried, and the error messages, are the same.
 - `@noroshi/core`'s `send()` also makes one attempt with a 5 s timeout and reports `retryable` and `retryAfter`, leaving retries to the caller; `noroshi-emdash` does not retry.
+- The `noroshi-core` crate delivers as above; the application can pass other retry delays, or none.
 - TLS uses rustls with the Mozilla root certificates compiled in (`webpki-roots`), so no CA bundle is needed on the host or in the image.
 
 ## Generic webhook payload

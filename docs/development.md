@@ -10,7 +10,7 @@ mise install
 
 | Tool | Used by |
 |---|---|
-| Rust | `crates/noroshi` |
+| Rust | `crates/*` |
 | Node.js, pnpm | `packages/*`, a pnpm workspace (`pnpm-workspace.yaml`, `package.json` at the root) |
 | PHP, Composer | `wp/noroshi`, in a container (`wp/noroshi/dev/Dockerfile`, PHP 7.4 by default) started by the `wp-*` tasks, so the host needs only Docker |
 
@@ -23,6 +23,7 @@ noroshi/
 │   ├── Dockerfile        #   container image (static musl binary on scratch); build context is the repository root
 │   ├── deploy/           #   systemd unit, Docker Compose example, Helm chart, example config
 │   └── dev/              #   files for local development (IMAP test server config)
+├── crates/noroshi-core/  # delivery to the chat apps (library crate), used by the watcher and by other Rust applications
 ├── packages/core/        # @noroshi/core (TypeScript library, no runtime dependencies, only `fetch`)
 ├── packages/emdash/      # noroshi-emdash (EmDash sandboxed plugin; emdash-plugin.jsonc is its manifest, core is a devDependency so the bundle inlines it)
 │   ├── assets/           #   the registry listing's icon, banner and screenshot
@@ -45,7 +46,7 @@ noroshi/
 cargo test                 # unit tests, including the shared fixtures
 ```
 
-The shared fixtures in `fixtures/` are language-neutral JSON, run by every implementation: `rules/` (which rules match and what they notify), `mail/` (decoding, watcher only) and `payloads/` (the request body each notifier type sends for a notification). In `payloads/`, a long string may be written as `{"repeat": "…", "times": n}`, and the `expect` bodies are generated from the Rust implementation: after changing a payload or adding a case, run `NOROSHI_BLESS=1 cargo test -p noroshi shared_payload_fixtures` and review the diff.
+The shared fixtures in `fixtures/` are language-neutral JSON, run by every implementation: `rules/` (which rules match and what they notify), `mail/` (decoding, watcher only) and `payloads/` (the request body each notifier type sends for a notification). In `payloads/`, a long string may be written as `{"repeat": "…", "times": n}`, and the `expect` bodies are generated from the Rust implementation: after changing a payload or adding a case, run `NOROSHI_BLESS=1 cargo test -p noroshi-core shared_payload_fixtures` and review the diff.
 
 The TypeScript packages:
 
@@ -103,6 +104,8 @@ Each component is versioned and released independently. The Rust watcher, the ma
 | `noroshi-emdash` | `emdash-v0.1.0` | the EmDash plugin registry (not npm; the plugin bundles core) |
 | `noroshi-wp` | `wp-v0.1.0` | GitHub Releases and the WordPress.org plugin directory (SVN) |
 
+`noroshi-core` has no tag of its own: it is not on crates.io, and applications depend on a git revision (see its [README](../crates/noroshi-core/README.md)).
+
 ### Releasing `noroshi`
 
 1. Set `version` in `crates/noroshi/Cargo.toml` and both `version` and `appVersion` in `crates/noroshi/deploy/helm/Chart.yaml`, update the version in the README's download example and the image tag in the Compose example, and commit.
@@ -150,12 +153,12 @@ The listing images live in `packages/emdash/assets/`: `mise run emdash-assets` r
 
 ### CI
 
-- `ci.yml` (push to `main`, pull requests, by hand): format, clippy and tests; the IMAP tests against Dovecot; the image (starts, keeps retrying a mailbox that refuses connections, answers its health check, stops with status 0 on SIGTERM); the systemd unit, installed as the README says (passes `systemd-analyze verify`, `noroshi check` runs in the same sandbox, the service starts, answers its health check, reloads on SIGHUP and stops with status 0, and an invalid configuration is not restarted; GitHub only, as other CI services run jobs in a container without systemd); the Compose example, set up as the README says with the image just built under the tag it names (gets healthy, `noroshi check` passes, SIGHUP reloads, stops with status 0); the Helm chart (versions match `Cargo.toml`, lint, rendered manifests checked with kubeconform, installed on a kind cluster with the image just built and the health check run in the Pod); the WordPress plugin (PHPUnit on PHP 7.4, 8.3 and 8.5, coding standards and PHPStan on 7.4, E2E in wp-env); the TypeScript packages (`pnpm -r typecheck` and `pnpm -r test` on a frozen lockfile); tests and the image on native arm64 (GitHub only).
+- `ci.yml` (push to `main`, pull requests, by hand): format, clippy and tests, with `noroshi-core` also tested on its own, so that it does not lean on features only the watcher turns on; the IMAP tests against Dovecot; the image (starts, keeps retrying a mailbox that refuses connections, answers its health check, stops with status 0 on SIGTERM); the systemd unit, installed as the README says (passes `systemd-analyze verify`, `noroshi check` runs in the same sandbox, the service starts, answers its health check, reloads on SIGHUP and stops with status 0, and an invalid configuration is not restarted; GitHub only, as other CI services run jobs in a container without systemd); the Compose example, set up as the README says with the image just built under the tag it names (gets healthy, `noroshi check` passes, SIGHUP reloads, stops with status 0); the Helm chart (versions match `Cargo.toml`, lint, rendered manifests checked with kubeconform, installed on a kind cluster with the image just built and the health check run in the Pod); the WordPress plugin (PHPUnit on PHP 7.4, 8.3 and 8.5, coding standards and PHPStan on 7.4, E2E in wp-env); the TypeScript packages (`pnpm -r typecheck` and `pnpm -r test` on a frozen lockfile); tests and the image on native arm64 (GitHub only).
 - `security.yml` (push to `main`, pull requests, Mondays, by hand): Trivy on the image and the repository and `cargo audit` on `Cargo.lock`. On GitHub the results go to code scanning; elsewhere they are reported as an issue.
 
 ## Conventions
 
 - Everything in the repository is written in English.
 - Each component keeps its own build, deployment and development files in its directory (`crates/noroshi/`, `packages/*/`, `wp/noroshi/`). The root holds only what is shared — `docs/`, `fixtures/`, license files, `mise.toml` — and the language workspace manifests (`Cargo.toml`, `package.json` with `pnpm-workspace.yaml`), where cargo and pnpm expect them.
-- Licenses: Apache-2.0 by default (root `LICENSE`). `wp/noroshi/` is GPL-2.0-or-later with its own `LICENSE`, since it is combined with WordPress (GPL) and published to the WordPress.org directory. `packages/core/` and `packages/emdash/` are MIT with their own `LICENSE`, matching EmDash, so core can be bundled into the plugin without extra notices. Declare the license in each manifest too (`Cargo.toml`, `package.json`, the plugin header's `License:`, and `license` in `emdash-plugin.jsonc`, which the EmDash registry requires as an SPDX expression).
+- Licenses: Apache-2.0 by default (root `LICENSE`). `crates/noroshi-core/` is MIT or Apache-2.0, as is usual for Rust libraries, with both texts in its directory. `wp/noroshi/` is GPL-2.0-or-later with its own `LICENSE`, since it is combined with WordPress (GPL) and published to the WordPress.org directory. `packages/core/` and `packages/emdash/` are MIT with their own `LICENSE`, matching EmDash, so core can be bundled into the plugin without extra notices. Declare the license in each manifest too (`Cargo.toml`, `package.json`, the plugin header's `License:`, and `license` in `emdash-plugin.jsonc`, which the EmDash registry requires as an SPDX expression).
 - A change to configuration fields starts in [config.md](config.md), then lands in every implementation.

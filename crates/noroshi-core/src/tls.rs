@@ -1,4 +1,5 @@
-//! TLS client configuration shared by the IMAP connections and the notifiers.
+//! TLS client configuration of the [`Sender`](crate::Sender), for
+//! applications that open other TLS connections the same way (the watcher's IMAP).
 
 use std::sync::Arc;
 

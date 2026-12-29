@@ -7,8 +7,7 @@
 
 use serde_json::{Value, json};
 
-use super::Notification;
-use crate::config::{Secret, Target};
+use crate::{Notification, Secret, Target};
 
 /// Base URL of the Telegram Bot API.
 pub const TELEGRAM_API: &str = "https://api.telegram.org";

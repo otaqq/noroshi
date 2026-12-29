@@ -114,7 +114,7 @@ pub struct TlsConnector(tokio_rustls::TlsConnector);
 
 impl TlsConnector {
     pub fn new() -> Result<TlsConnector, rustls::Error> {
-        let config = crate::tls::client_config()?;
+        let config = noroshi_core::tls::client_config()?;
         Ok(TlsConnector(tokio_rustls::TlsConnector::from(Arc::new(
             config,
         ))))
@@ -662,8 +662,8 @@ mod tests {
     //! Run with `cargo test -- --ignored`.
 
     use super::*;
-    use crate::config::Secret;
     use crate::status::Connection;
+    use noroshi_core::Secret;
     use std::sync::atomic::{AtomicU32, Ordering};
     use tokio::sync::mpsc;
 
@@ -1215,7 +1215,7 @@ mod tests {
     async fn dispatcher_notifies_then_trashes_and_keeps_mail_whose_notification_failed() {
         use crate::config::Config;
         use crate::dispatch::Dispatcher;
-        use crate::notify::{RetryPolicy, Sender};
+        use noroshi_core::{RetryPolicy, Sender};
         use wiremock::matchers::{body_partial_json, method};
         use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -1313,8 +1313,8 @@ mod tests {
     ) {
         use crate::config::Config;
         use crate::dispatch::Dispatcher;
-        use crate::notify::{RetryPolicy, Sender};
         use crate::status::{History, Notification, NotifierResult, Resend};
+        use noroshi_core::{RetryPolicy, Sender};
         use wiremock::matchers::method;
         use wiremock::{Mock, MockServer, ResponseTemplate};
 

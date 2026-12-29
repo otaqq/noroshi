@@ -58,7 +58,7 @@ impl Handler for Live {
 mod tests {
     use super::*;
     use crate::config::Config;
-    use crate::notify::{RetryPolicy, Sender};
+    use noroshi_core::{RetryPolicy, Sender};
     use wiremock::matchers::method;
     use wiremock::{Mock, MockServer, ResponseTemplate};
 

@@ -146,11 +146,11 @@ impl<C: Connector + 'static, S: StateStore + 'static> Watchers<C, S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Config, Secret};
+    use crate::config::Config;
     use crate::dispatch::Dispatcher;
-    use crate::notify::{RetryPolicy, Sender};
     use crate::status::Connection;
     use crate::watch::{MemoryStateStore, TlsConnector};
+    use noroshi_core::{RetryPolicy, Secret, Sender};
     use std::time::Duration;
 
     /// A mailbox on a port nobody listens on: its watcher keeps retrying.

@@ -1056,6 +1056,7 @@ dependencies = [
  "clap",
  "futures-util",
  "mail-parser",
+ "noroshi-core",
  "regex",
  "reqwest",
  "rustls",
@@ -1067,6 +1068,19 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "wiremock",
+]
+
+[[package]]
+name = "noroshi-core"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
  "webpki-roots",
  "wiremock",
 ]

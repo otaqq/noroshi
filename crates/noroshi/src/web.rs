@@ -343,7 +343,7 @@ pub async fn healthcheck(listen: SocketAddr, timeout: Duration) -> Result<(), He
     let url = format!("http://{}/healthz", local_address(listen));
     let client = reqwest::Client::builder()
         .tls_backend_preconfigured(
-            crate::tls::client_config().map_err(|e| HealthError::Client(e.to_string()))?,
+            noroshi_core::tls::client_config().map_err(|e| HealthError::Client(e.to_string()))?,
         )
         .timeout(timeout)
         .build()
@@ -375,12 +375,12 @@ fn root_cause(e: &dyn std::error::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Config, Mailbox, Secret};
+    use crate::config::{Config, Mailbox};
     use crate::dispatch::Dispatcher;
     use crate::live::Live;
-    use crate::notify::{RetryPolicy, Sender};
     use crate::status::{Notification, NotifierResult};
     use crate::watch::TlsConnector;
+    use noroshi_core::{RetryPolicy, Secret, Sender};
 
     fn mailbox(name: &str) -> Mailbox {
         Mailbox {
@@ -399,7 +399,7 @@ mod tests {
 
     fn client() -> reqwest::Client {
         reqwest::Client::builder()
-            .tls_backend_preconfigured(crate::tls::client_config().unwrap())
+            .tls_backend_preconfigured(noroshi_core::tls::client_config().unwrap())
             .build()
             .unwrap()
     }
@@ -739,7 +739,7 @@ mod tests {
         status.history().push(failed_notification());
         let addr = start_with(status.clone()).await;
         let client = reqwest::Client::builder()
-            .tls_backend_preconfigured(crate::tls::client_config().unwrap())
+            .tls_backend_preconfigured(noroshi_core::tls::client_config().unwrap())
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap();

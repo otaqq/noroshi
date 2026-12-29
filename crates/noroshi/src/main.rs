@@ -16,13 +16,13 @@ use noroshi::config::Config;
 use noroshi::dispatch::{Delivery, Dispatcher};
 use noroshi::live::Live;
 use noroshi::mail::ParsedMail;
-use noroshi::notify::{RetryPolicy, Sender};
 use noroshi::resend::Resender;
 use noroshi::state::FileStateStore;
 use noroshi::status::Status;
 use noroshi::watch::{TlsConnector, WatchOptions, probe};
 use noroshi::watchers::Watchers;
 use noroshi::web;
+use noroshi_core::{RetryPolicy, SendError, Sender};
 
 const DEFAULT_CONFIG: &str = "/etc/noroshi/config.toml";
 
@@ -130,7 +130,7 @@ async fn run(path: &Path, config: Config) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let (connector, sender) = match (TlsConnector::new(), Sender::new(RetryPolicy::default())) {
+    let (connector, sender) = match (TlsConnector::new(), new_sender()) {
         (Ok(c), Ok(s)) => (Arc::new(c), s),
         (Err(e), _) => return fail(format!("cannot set up TLS: {e}")),
         (_, Err(e)) => return fail(e.to_string()),
@@ -230,7 +230,7 @@ fn reload<S: noroshi::watch::StateStore + 'static>(
         );
         return;
     }
-    let sender = match Sender::new(RetryPolicy::default()) {
+    let sender = match new_sender() {
         Ok(s) => s,
         Err(e) => {
             tracing::error!(error = %e, "not reloaded; the running configuration is kept");
@@ -393,7 +393,7 @@ async fn send(config: Config, args: SendArgs) -> ExitCode {
     } else {
         args.body
     };
-    let sender = match Sender::new(RetryPolicy::default()) {
+    let sender = match new_sender() {
         Ok(s) => s,
         Err(e) => return fail(e.to_string()),
     };
@@ -464,4 +464,12 @@ fn report(deliveries: &[Delivery]) -> ExitCode {
 fn fail(message: String) -> ExitCode {
     eprintln!("noroshi: {message}");
     ExitCode::FAILURE
+}
+
+/// The sender of every command, with this program's name and version as the `User-Agent`.
+fn new_sender() -> Result<Sender, SendError> {
+    Sender::with_user_agent(
+        RetryPolicy::default(),
+        concat!("noroshi/", env!("CARGO_PKG_VERSION")),
+    )
 }
