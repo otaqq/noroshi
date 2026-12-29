@@ -44,7 +44,7 @@
 
 - A rule's `mailbox`, `from` and `subject` take several values ([config.md](config.md), "Several values").
 
-## `noroshi` watcher, next release
+## `noroshi` watcher v0.4 (released)
 
 - Secrets from files: `password_file`, `url_file`, `token_file` ([config.md](config.md), "Secrets in files").
 - `poll_seconds` per mailbox, for servers without IDLE.

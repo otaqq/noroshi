@@ -16,7 +16,7 @@ noroshi is one repository with one configuration model and several front ends, e
 
 | Component | Path | Language | Catches mail by | Status |
 |---|---|---|---|---|
-| `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | v0.3 |
+| `noroshi` | [crates/noroshi](crates/noroshi) | Rust | Watching any mailbox over IMAP IDLE | v0.4 |
 | `noroshi-core` | [crates/noroshi-core](crates/noroshi-core) | Rust | — (library: send to a chat app from your own code) | by git revision |
 | `noroshi-wp` | [wp/noroshi](wp/noroshi) | PHP | Hooking WordPress `wp_mail` | wp-v0.1.3 |
 | `@noroshi/core` | [packages/core](packages/core) | TypeScript | — (library: call `notify()` yourself, e.g. from Astro) | [npm](https://www.npmjs.com/package/@noroshi/core) 0.1.1 |
@@ -53,7 +53,7 @@ All components read the same configuration model — see [docs/config.md](docs/c
 Get a static Linux binary (x86_64 or aarch64) from [GitHub Releases](https://github.com/otaqq/noroshi/releases); each archive also holds the systemd unit and the example configuration. Check it against `SHA256SUMS`:
 
 ```bash
-v=v0.3.0 t=x86_64-unknown-linux-musl   # or aarch64-unknown-linux-musl
+v=v0.4.0 t=x86_64-unknown-linux-musl   # or aarch64-unknown-linux-musl
 curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/noroshi-$v-$t.tar.gz
 curl -fsSLO https://github.com/otaqq/noroshi/releases/download/$v/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS && tar -xzf noroshi-$v-$t.tar.gz && cd noroshi-$v-$t
@@ -105,7 +105,7 @@ The chart is published with the watcher. Write the configuration without `[state
 ```bash
 kubectl create secret generic noroshi-secrets \
   --from-literal=NOROSHI_ALERTS_PASSWORD='…' --from-literal=NOROSHI_SLACK_URL='…'
-helm install noroshi oci://ghcr.io/otaqq/charts/noroshi --version 0.3.0 \
+helm install noroshi oci://ghcr.io/otaqq/charts/noroshi --version 0.4.0 \
   --set-file config=config.toml --set envFromSecret=noroshi-secrets
 kubectl port-forward deploy/noroshi 7878   # the status page: http://localhost:7878/
 ```
