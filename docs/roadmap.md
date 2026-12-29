@@ -74,7 +74,7 @@ Design: design.md, "WordPress notes".
 1. `@noroshi/core`: rule matching, Slack, Discord and webhook payloads and `fetch` delivery, run against `fixtures/rules/` and `fixtures/payloads/`; `notify()` (released as `core-v0.1.0` on npm).
 2. `noroshi-emdash`: a sandboxed plugin on `email:afterSend`, a Block Kit settings page (webhook URLs, subject words, test button), Slack and Discord only, no retries (released as `emdash-v0.1.0` in the EmDash plugin registry).
 
-## `noroshi-wp` and `noroshi-emdash`, next release
+## `noroshi-wp` and `noroshi-emdash` v0.2 (released)
 
 - Named webhooks, and rules that choose the webhooks to send to, so that different mail goes to different channels (design.md, "WordPress notes" and "EmDash notes").
 
