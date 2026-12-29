@@ -4,6 +4,8 @@ Forward the mail your [EmDash](https://emdashcms.com) site sends — form notifi
 
 ## Use
 
+![The settings page: two webhooks, and two rules that send to them](assets/screenshot-1.png)
+
 1. Install `noroshi` from the EmDash plugin registry. It asks for two permissions: to observe the mail the site sends, and to make requests to `hooks.slack.com`, `discord.com` and `discordapp.com`.
 2. Open the plugin's page, **noroshi**, in the admin.
 3. Under **Webhook 1**, enter a name of your choice and the webhook URL: a Slack incoming webhook (`https://hooks.slack.com/services/…`) or a Discord channel webhook (`https://discord.com/api/webhooks/…`). How to make them: [docs/notifiers.md](../../docs/notifiers.md#getting-a-webhook-url).

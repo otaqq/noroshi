@@ -23,7 +23,20 @@ Security plugins, backups and updates tell you about problems by email, and emai
 
 Source code, issues, and noroshi for other places (a watcher for any IMAP mailbox, an EmDash plugin): [github.com/otaqq/noroshi](https://github.com/otaqq/noroshi).
 
+== Installation ==
+
+1. In Plugins → Add New Plugin, search for "noroshi", install and activate it.
+2. Open Settings → noroshi.
+3. Under Webhooks, enter a name of your choice and the webhook URL. How to get one for Slack or Discord is in the FAQ.
+4. Under Rules, tick the webhooks to send to, and enter what the subject must contain, one text per line. One of them is enough, and upper and lower case are the same. Leave it empty for all mail.
+5. The + buttons add another webhook or rule, and − removes one. Everything takes effect with Save.
+6. Press Send test to check each webhook.
+
 == Frequently Asked Questions ==
+
+= Can different mail go to different channels? =
+
+Yes. Add a webhook for each channel, then a rule for each kind of mail, and tick the webhooks it goes to. Mail that matches several rules goes to the webhooks of all of them, once each.
 
 = How do I get a Slack webhook URL? =
 
