@@ -33,8 +33,6 @@ pub struct WatchOptions {
     /// sooner (AWS NAT Gateway after 350 s); a dead connection is then noticed
     /// within this time instead of half an hour.
     pub idle_reissue: Duration,
-    /// Poll interval for servers without IDLE.
-    pub poll_interval: Duration,
     /// Timeout for connecting and for each IMAP command other than IDLE.
     pub command_timeout: Duration,
     /// First reconnect delay; doubles up to `backoff_max`, resets after a successful SELECT.
@@ -46,7 +44,6 @@ impl Default for WatchOptions {
     fn default() -> Self {
         WatchOptions {
             idle_reissue: Duration::from_secs(5 * 60),
-            poll_interval: Duration::from_secs(60),
             command_timeout: Duration::from_secs(60),
             backoff_min: Duration::from_secs(1),
             backoff_max: Duration::from_secs(5 * 60),
@@ -443,7 +440,7 @@ async fn session<C: Connector, H: Handler, S: StateStore>(
         status.handled(progress.last_uid);
 
         if !has_idle {
-            tokio::time::sleep(opts.poll_interval).await;
+            tokio::time::sleep(mailbox.poll_interval).await;
             command("NOOP", t, session.noop()).await?;
             status.responded();
             continue;
@@ -656,7 +653,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    //! These tests need an IMAP server without TLS that accepts any user with
+    //! The ignored tests need an IMAP server without TLS that accepts any user with
     //! the password "pw" and has a SPECIAL-USE \\Trash folder: the Dovecot
     //! container described under "IMAP tests" in the development docs.
     //! Run with `cargo test -- --ignored`.
@@ -708,6 +705,7 @@ mod tests {
             username: user,
             password: Secret::new("pw"),
             folder: "INBOX".into(),
+            poll_interval: Duration::from_secs(60),
         }
     }
 
@@ -833,6 +831,58 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         panic!("watcher did not start");
+    }
+
+    /// Answers one client as an empty mailbox on a server without IDLE, and
+    /// reports every NOOP.
+    async fn serve_without_idle(
+        listener: tokio::net::TcpListener,
+        noops: mpsc::UnboundedSender<()>,
+    ) {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let (stream, _) = listener.accept().await.unwrap();
+        let (read, mut write) = stream.into_split();
+        write.write_all(b"* OK ready\r\n").await.unwrap();
+        let mut lines = BufReader::new(read).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let (tag, command) = line.split_once(' ').unwrap();
+            let data = match command.split(' ').next().unwrap() {
+                "CAPABILITY" => "* CAPABILITY IMAP4rev1\r\n",
+                "SELECT" => "* 0 EXISTS\r\n* OK [UIDVALIDITY 1] ok\r\n* OK [UIDNEXT 1] ok\r\n",
+                "UID" => "* SEARCH\r\n",
+                "NOOP" => {
+                    let _ = noops.send(());
+                    ""
+                }
+                _ => "",
+            };
+            let answer = format!("{data}{tag} OK done\r\n");
+            write.write_all(answer.as_bytes()).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn without_idle_the_folder_is_polled_at_the_mailbox_interval() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let m = Mailbox {
+            host: "127.0.0.1".into(),
+            port: listener.local_addr().unwrap().port(),
+            poll_interval: Duration::from_millis(100),
+            ..mailbox()
+        };
+        let (tx, mut noops) = mpsc::unbounded_channel();
+        let server = tokio::spawn(serve_without_idle(listener, tx));
+        let begun = std::time::Instant::now();
+        let (task, _rx) = start(&m, Arc::default());
+        for _ in 0..3 {
+            tokio::time::timeout(Duration::from_secs(5), noops.recv())
+                .await
+                .expect("polled in time")
+                .unwrap();
+        }
+        assert!(begun.elapsed() >= Duration::from_millis(300));
+        task.abort();
+        server.abort();
     }
 
     #[tokio::test]

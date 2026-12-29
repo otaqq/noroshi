@@ -14,6 +14,8 @@ password_env = "NOROSHI_ALERTS_PASSWORD"
 name = "ops-slack"
 type = "slack"
 url_env = "NOROSHI_SLACK_URL"
+# Or from a file next to this one, read again when it changes:
+# url_file = "slack_url"
 
 [[rule]]
 name = "wordfence"

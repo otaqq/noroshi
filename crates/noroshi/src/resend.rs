@@ -140,6 +140,7 @@ mod tests {
             username: "u".into(),
             password: Secret::new("pw"),
             folder: "INBOX".into(),
+            poll_interval: Duration::from_secs(60),
         }
     }
 

@@ -1,4 +1,4 @@
-//! The parts of the configuration that a reload (`SIGHUP`) replaces while the
+//! The parts of the configuration that a reload replaces while the
 //! watcher runs: the rules and notifiers (as a [`Dispatcher`]) and the
 //! mailboxes. Watchers and resends read the current version for each message.
 

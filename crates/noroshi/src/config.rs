@@ -3,11 +3,13 @@
 //! The file is parsed into raw serde structs first, then validated into the
 //! public types below. Validation collects every problem it finds instead of
 //! stopping at the first, so `noroshi check` can report them all at once.
-//! Secrets given as `X_env` are resolved from the environment at load time.
+//! Secrets given as `X_env` are resolved from the environment at load time, and
+//! those given as `X_file` from their files.
 
 use std::collections::{BTreeMap, HashSet};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use noroshi_core::{NotifierKind, Secret, Target};
 use regex::Regex;
@@ -23,6 +25,10 @@ pub const DEFAULT_WEB_HISTORY: usize = 200;
 pub const DEFAULT_IMAP_PORT: u16 = 993;
 /// Default folder to watch.
 pub const DEFAULT_FOLDER: &str = "INBOX";
+/// Default poll interval in seconds, for servers without IDLE.
+pub const DEFAULT_POLL_SECONDS: u32 = 60;
+/// The shortest poll interval in seconds; servers may limit clients that ask more often.
+pub const MIN_POLL_SECONDS: u32 = 5;
 
 /// A validated configuration.
 #[derive(Debug, Clone)]
@@ -57,6 +63,8 @@ pub struct Mailbox {
     pub username: String,
     pub password: Secret,
     pub folder: String,
+    /// Time between polls when the server has no IDLE.
+    pub poll_interval: Duration,
 }
 
 /// A named notification target.
@@ -119,16 +127,55 @@ pub enum ConfigError {
         #[source]
         source: std::io::Error,
     },
-    #[error("cannot parse the configuration: {0}")]
-    Parse(String),
+    /// `message` quotes the line, which may hold a secret; see [`ConfigError::public`].
+    #[error("cannot parse the configuration: {message}")]
+    Parse {
+        message: String,
+        /// Line and column, from 1.
+        position: Option<(usize, usize)>,
+    },
     #[error("invalid configuration:\n{}", .0.iter().map(|i| format!("  - {i}")).collect::<Vec<_>>().join("\n"))]
     Invalid(Vec<String>),
 }
 
+impl ConfigError {
+    fn parse(text: &str, e: &toml::de::Error) -> ConfigError {
+        let position = e.span().and_then(|s| text.get(..s.start)).map(|before| {
+            let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+            (
+                before.matches('\n').count() + 1,
+                before[line_start..].chars().count() + 1,
+            )
+        });
+        ConfigError::Parse {
+            message: e.to_string(),
+            position,
+        }
+    }
+
+    /// The error without any text quoted from the file, for the log and the
+    /// status page: a line that does not parse may hold a password or a URL.
+    pub fn public(&self) -> String {
+        match self {
+            ConfigError::Parse { position, .. } => {
+                let at = position.map_or(String::new(), |(line, column)| {
+                    format!(" at line {line}, column {column}")
+                });
+                format!("cannot parse the configuration{at}; `noroshi check` shows the reason")
+            }
+            e => e.to_string(),
+        }
+    }
+}
+
 impl Config {
-    /// Reads a TOML file and resolves `*_env` secrets from the process environment.
+    /// Reads a TOML file and resolves `*_env` secrets from the process
+    /// environment and `*_file` secrets from their files.
     pub fn from_path(path: &Path) -> Result<Config, ConfigError> {
-        Config::from_toml_str(&read(path)?, |name| std::env::var(name).ok())
+        parse(&read(path)?)?.validate(&Sources {
+            env: &|name| std::env::var(name).ok(),
+            dir: directory(path),
+        })
     }
 
     /// Reads a TOML file but checks only `[state]` and `[web]` and resolves no
@@ -140,21 +187,26 @@ impl Config {
 
     /// [`Config::web_only_from_path`] on TOML text.
     pub fn web_only_from_toml_str(text: &str) -> Result<Config, ConfigError> {
-        let mut raw: RawConfig =
-            toml::from_str(text).map_err(|e| ConfigError::Parse(e.to_string()))?;
+        let mut raw = parse(text)?;
         raw.mailboxes.clear();
         raw.notifiers.clear();
         raw.rules.clear();
-        raw.validate(&|_| None)
+        raw.validate(&Sources {
+            env: &|_| None,
+            dir: Path::new(""),
+        })
     }
 
-    /// Parses TOML text; `env` looks up environment variables for `*_env` fields.
+    /// Parses TOML text; `env` looks up environment variables for `*_env`
+    /// fields. Relative `*_file` paths start from the current directory.
     pub fn from_toml_str(
         text: &str,
         env: impl Fn(&str) -> Option<String>,
     ) -> Result<Config, ConfigError> {
-        let raw: RawConfig = toml::from_str(text).map_err(|e| ConfigError::Parse(e.to_string()))?;
-        raw.validate(&env)
+        parse(text)?.validate(&Sources {
+            env: &env,
+            dir: Path::new(""),
+        })
     }
 
     /// Parses the same structure from JSON (used by the shared test fixtures).
@@ -163,10 +215,68 @@ impl Config {
         value: serde_json::Value,
         env: impl Fn(&str) -> Option<String>,
     ) -> Result<Config, ConfigError> {
-        let raw: RawConfig =
-            serde_json::from_value(value).map_err(|e| ConfigError::Parse(e.to_string()))?;
-        raw.validate(&env)
+        let raw: RawConfig = serde_json::from_value(value).map_err(|e| ConfigError::Parse {
+            message: e.to_string(),
+            position: None,
+        })?;
+        raw.validate(&Sources {
+            env: &env,
+            dir: Path::new(""),
+        })
     }
+}
+
+/// The bytes of a configuration file and of the `*_file` secrets it names, to
+/// tell whether anything changed. No `Debug`: it holds the secrets.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Snapshot(Vec<(PathBuf, Result<Vec<u8>, std::io::ErrorKind>)>);
+
+impl Snapshot {
+    /// Reads the files as they are now. One that cannot be read, or a
+    /// configuration that does not parse, is part of the snapshot too.
+    pub fn take(path: &Path) -> Snapshot {
+        let read = |p: PathBuf| {
+            let content = std::fs::read(&p).map_err(|e| e.kind());
+            (p, content)
+        };
+        let config = read(path.to_path_buf());
+        let raw = config
+            .1
+            .as_ref()
+            .ok()
+            .and_then(|bytes| std::str::from_utf8(bytes).ok())
+            .and_then(|text| parse(text).ok());
+        let mut files = vec![config];
+        if let Some(raw) = raw {
+            let passwords = raw.mailboxes.into_iter().map(|m| m.password_file);
+            let others = raw
+                .notifiers
+                .into_iter()
+                .map(|n| n.url_file.or(n.token_file));
+            files.extend(
+                passwords
+                    .chain(others)
+                    .flatten()
+                    .map(|f| read(directory(path).join(f))),
+            );
+        }
+        Snapshot(files)
+    }
+}
+
+/// Where secrets come from besides the configuration itself.
+struct Sources<'a> {
+    env: &'a dyn Fn(&str) -> Option<String>,
+    /// Relative `*_file` paths start here: the configuration file's directory.
+    dir: &'a Path,
+}
+
+fn directory(path: &Path) -> &Path {
+    path.parent().unwrap_or(Path::new(""))
+}
+
+fn parse(text: &str) -> Result<RawConfig, ConfigError> {
+    toml::from_str(text).map_err(|e| ConfigError::parse(text, &e))
 }
 
 fn read(path: &Path) -> Result<String, ConfigError> {
@@ -174,6 +284,18 @@ fn read(path: &Path) -> Result<String, ConfigError> {
         path: path.to_path_buf(),
         source,
     })
+}
+
+/// The content of a secret's file without the line break at its end.
+fn read_secret(path: &Path, field: &str) -> Result<String, String> {
+    let shown = path.display();
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read {shown} (from `{field}_file`): {e}"))?;
+    let value = text.trim_end_matches(['\r', '\n']);
+    if value.is_empty() {
+        return Err(format!("{shown} (from `{field}_file`) is empty"));
+    }
+    Ok(value.to_string())
 }
 
 #[derive(Deserialize)]
@@ -211,7 +333,9 @@ struct RawMailbox {
     username: String,
     password: Option<String>,
     password_env: Option<String>,
+    password_file: Option<PathBuf>,
     folder: Option<String>,
+    poll_seconds: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -222,8 +346,10 @@ struct RawNotifier {
     kind: NotifierKind,
     url: Option<String>,
     url_env: Option<String>,
+    url_file: Option<PathBuf>,
     token: Option<String>,
     token_env: Option<String>,
+    token_file: Option<PathBuf>,
     chat_id: Option<String>,
     headers: Option<BTreeMap<String, String>>,
 }
@@ -259,38 +385,38 @@ impl Issues {
         self.0.push(issue);
     }
 
-    /// Resolves a secret given either directly or through an environment variable.
+    /// Resolves a secret given directly, through an environment variable, or
+    /// through a file.
     fn secret(
         &mut self,
         ctx: &str,
         field: &str,
-        value: Option<String>,
-        env_name: Option<String>,
-        env: &dyn Fn(&str) -> Option<String>,
+        given: (Option<String>, Option<String>, Option<PathBuf>),
+        sources: &Sources<'_>,
     ) -> Option<Secret> {
-        match (value, env_name) {
-            (Some(_), Some(_)) => {
-                self.push(format!(
-                    "{ctx}: set either `{field}` or `{field}_env`, not both"
-                ));
-                None
-            }
-            (Some(v), None) if v.is_empty() => {
-                self.push(format!("{ctx}: `{field}` is empty"));
-                None
-            }
-            (Some(v), None) => Some(Secret::new(v)),
-            (None, Some(name)) => match env(&name).filter(|v| !v.is_empty()) {
-                Some(v) => Some(Secret::new(v)),
-                None => {
-                    self.push(format!(
-                        "{ctx}: environment variable {name} (from `{field}_env`) is not set or empty"
-                    ));
-                    None
-                }
-            },
-            (None, None) => {
-                self.push(format!("{ctx}: `{field}` or `{field}_env` is required"));
+        let resolved =
+            match given {
+                (Some(v), None, None) if v.is_empty() => Err(format!("`{field}` is empty")),
+                (Some(v), None, None) => Ok(v),
+                (None, Some(name), None) => (sources.env)(&name)
+                    .filter(|v| !v.is_empty())
+                    .ok_or_else(|| {
+                        format!(
+                            "environment variable {name} (from `{field}_env`) is not set or empty"
+                        )
+                    }),
+                (None, None, Some(file)) => read_secret(&sources.dir.join(file), field),
+                (None, None, None) => Err(format!(
+                    "one of `{field}`, `{field}_env` and `{field}_file` is required"
+                )),
+                _ => Err(format!(
+                    "set only one of `{field}`, `{field}_env` and `{field}_file`"
+                )),
+            };
+        match resolved {
+            Ok(v) => Some(Secret::new(v)),
+            Err(problem) => {
+                self.push(format!("{ctx}: {problem}"));
                 None
             }
         }
@@ -353,7 +479,7 @@ impl Issues {
 }
 
 impl RawConfig {
-    fn validate(self, env: &dyn Fn(&str) -> Option<String>) -> Result<Config, ConfigError> {
+    fn validate(self, sources: &Sources<'_>) -> Result<Config, ConfigError> {
         let mut issues = Issues(Vec::new());
 
         let state = StateConfig {
@@ -407,7 +533,18 @@ impl RawConfig {
                 }
                 let folder = m.folder.unwrap_or_else(|| DEFAULT_FOLDER.into());
                 issues.non_empty(&ctx, "folder", &folder);
-                let password = issues.secret(&ctx, "password", m.password, m.password_env, env)?;
+                let poll_seconds = m.poll_seconds.unwrap_or(DEFAULT_POLL_SECONDS);
+                if poll_seconds < MIN_POLL_SECONDS {
+                    issues.push(format!(
+                        "{ctx}: `poll_seconds` must be at least {MIN_POLL_SECONDS}"
+                    ));
+                }
+                let password = issues.secret(
+                    &ctx,
+                    "password",
+                    (m.password, m.password_env, m.password_file),
+                    sources,
+                )?;
                 Some(Mailbox {
                     name: m.name,
                     host: m.host,
@@ -415,6 +552,7 @@ impl RawConfig {
                     username: m.username,
                     password,
                     folder,
+                    poll_interval: Duration::from_secs(poll_seconds.into()),
                 })
             })
             .collect();
@@ -422,7 +560,7 @@ impl RawConfig {
         let notifiers = self
             .notifiers
             .into_iter()
-            .filter_map(|n| validate_notifier(n, &mut issues, env))
+            .filter_map(|n| validate_notifier(n, &mut issues, sources))
             .collect();
 
         let rules = self
@@ -448,12 +586,13 @@ impl RawConfig {
 fn validate_notifier(
     n: RawNotifier,
     issues: &mut Issues,
-    env: &dyn Fn(&str) -> Option<String>,
+    sources: &Sources<'_>,
 ) -> Option<Notifier> {
     let ctx = format!("notifier \"{}\"", n.name);
     if n.kind != NotifierKind::Telegram {
         issues.unused(&ctx, "token", &n.token, "telegram");
         issues.unused(&ctx, "token_env", &n.token_env, "telegram");
+        issues.unused(&ctx, "token_file", &n.token_file, "telegram");
         issues.unused(&ctx, "chat_id", &n.chat_id, "telegram");
     }
     if n.kind != NotifierKind::Webhook {
@@ -464,7 +603,8 @@ fn validate_notifier(
         NotifierKind::Telegram => {
             issues.unused(&ctx, "url", &n.url, "webhook-based types");
             issues.unused(&ctx, "url_env", &n.url_env, "webhook-based types");
-            let token = issues.secret(&ctx, "token", n.token, n.token_env, env);
+            issues.unused(&ctx, "url_file", &n.url_file, "webhook-based types");
+            let token = issues.secret(&ctx, "token", (n.token, n.token_env, n.token_file), sources);
             let chat_id = match n.chat_id {
                 Some(id) if !id.trim().is_empty() => Some(id),
                 _ => {
@@ -478,7 +618,7 @@ fn validate_notifier(
             }
         }
         kind => {
-            let url = issues.secret(&ctx, "url", n.url, n.url_env, env)?;
+            let url = issues.secret(&ctx, "url", (n.url, n.url_env, n.url_file), sources)?;
             match kind {
                 NotifierKind::Slack => Target::Slack { url },
                 NotifierKind::Discord => Target::Discord { url },
@@ -600,7 +740,7 @@ mod tests {
         }
         assert!(matches!(
             Config::web_only_from_toml_str("[[mailbox"),
-            Err(ConfigError::Parse(_))
+            Err(ConfigError::Parse { .. })
         ));
         assert!(Config::web_only_from_toml_str("").unwrap().web.is_none());
     }
@@ -719,18 +859,18 @@ mod tests {
         let typo = "[[notifier]]\nname = \"a\"\ntype = \"slack\"\nurl = \"u\"\nurll = \"u\"\n";
         assert!(matches!(
             Config::from_toml_str(typo, no_env),
-            Err(ConfigError::Parse(_))
+            Err(ConfigError::Parse { .. })
         ));
         let bad_type = "[[notifier]]\nname = \"a\"\ntype = \"line\"\nurl = \"u\"\n";
         assert!(matches!(
             Config::from_toml_str(bad_type, no_env),
-            Err(ConfigError::Parse(_))
+            Err(ConfigError::Parse { .. })
         ));
         let bad_delete =
             format!("{MINIMAL}\n[[rule]]\nname = \"r\"\nnotify = []\ndelete = \"yes\"\n");
         assert!(matches!(
             Config::from_toml_str(&bad_delete, no_env),
-            Err(ConfigError::Parse(_))
+            Err(ConfigError::Parse { .. })
         ));
     }
 
@@ -757,11 +897,162 @@ mod tests {
         assert_eq!(
             issues,
             vec![
-                "notifier \"both\": set either `url` or `url_env`, not both",
-                "notifier \"none\": `url` or `url_env` is required",
+                "notifier \"both\": set only one of `url`, `url_env` and `url_file`",
+                "notifier \"none\": one of `url`, `url_env` and `url_file` is required",
                 "notifier \"unset\": environment variable NOT_SET (from `url_env`) is not set or empty",
             ]
         );
+    }
+
+    /// A new directory holding these files.
+    fn dir_with(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("noroshi-config-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (file, text) in files {
+            std::fs::write(dir.join(file), text).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn secrets_are_read_from_files() {
+        let dir = dir_with(
+            "files",
+            &[
+                ("pw", "app password\n"),
+                ("url", "https://hooks.slack.example/z\r\n"),
+                ("token", "123:abc"),
+            ],
+        );
+        // Relative to the configuration file, or absolute
+        let text = format!(
+            r#"
+            [[mailbox]]
+            name = "m"
+            host = "h"
+            username = "u"
+            password_file = "pw"
+
+            [[notifier]]
+            name = "s"
+            type = "slack"
+            url_file = "{}"
+
+            [[notifier]]
+            name = "t"
+            type = "telegram"
+            token_file = "token"
+            chat_id = "1"
+            "#,
+            dir.join("url").display()
+        );
+        let path = dir.join("config.toml");
+        std::fs::write(&path, text).unwrap();
+        let c = Config::from_path(&path).unwrap();
+        assert_eq!(c.mailboxes[0].password.expose(), "app password");
+        assert_eq!(
+            c.notifiers[0].target,
+            Target::Slack {
+                url: Secret::new("https://hooks.slack.example/z")
+            }
+        );
+        assert!(
+            matches!(&c.notifiers[1].target, Target::Telegram { token, .. } if token.expose() == "123:abc")
+        );
+
+        // Read again at every load
+        std::fs::write(dir.join("pw"), "changed").unwrap();
+        let c = Config::from_path(&path).unwrap();
+        assert_eq!(c.mailboxes[0].password.expose(), "changed");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn secret_file_problems_name_the_file_and_not_its_content() {
+        let dir = dir_with("bad-files", &[("empty", "\n"), ("url", "secret-token")]);
+        std::fs::write(dir.join("binary"), b"secret-token\xff").unwrap();
+        let n = |name: &str, source: &str| {
+            format!("[[notifier]]\nname = \"{name}\"\ntype = \"slack\"\n{source}\n")
+        };
+        let text = n("missing", "url_file = \"nope\"")
+            + &n("empty", "url_file = \"empty\"")
+            + &n("binary", "url_file = \"binary\"")
+            + &n("two", "url_file = \"url\"\nurl_env = \"U\"")
+            + "[[notifier]]\nname = \"unused\"\ntype = \"slack\"\nurl_file = \"url\"\ntoken_file = \"url\"\n";
+        let path = dir.join("config.toml");
+        std::fs::write(&path, text).unwrap();
+        let Err(ConfigError::Invalid(issues)) = Config::from_path(&path) else {
+            panic!("expected Invalid");
+        };
+        let file = |name: &str| dir.join(name).display().to_string();
+        assert_eq!(issues.len(), 5, "{issues:?}");
+        assert!(
+            issues[0].starts_with(&format!(
+                "notifier \"missing\": cannot read {} (from `url_file`): ",
+                file("nope")
+            )),
+            "{issues:?}"
+        );
+        assert_eq!(
+            issues[1],
+            format!(
+                "notifier \"empty\": {} (from `url_file`) is empty",
+                file("empty")
+            )
+        );
+        assert!(issues[2].contains("UTF-8"), "{issues:?}");
+        assert_eq!(
+            issues[3],
+            "notifier \"two\": set only one of `url`, `url_env` and `url_file`"
+        );
+        assert_eq!(
+            issues[4],
+            "notifier \"unused\": `token_file` is only used by telegram"
+        );
+        assert!(!format!("{issues:?}").contains("secret-token"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn poll_seconds_defaults_to_60_and_is_at_least_5() {
+        let text = |line: &str| {
+            format!(
+                "[[mailbox]]\nname = \"m\"\nhost = \"h\"\nusername = \"u\"\npassword = \"p\"\n{line}\n"
+            )
+        };
+        let poll = |line: &str| {
+            Config::from_toml_str(&text(line), no_env)
+                .unwrap()
+                .mailboxes[0]
+                .poll_interval
+        };
+        assert_eq!(poll(""), Duration::from_secs(60));
+        assert_eq!(poll("poll_seconds = 5"), Duration::from_secs(5));
+        assert_eq!(poll("poll_seconds = 300"), Duration::from_secs(300));
+        assert_eq!(
+            invalid(&text("poll_seconds = 4")),
+            vec!["mailbox \"m\": `poll_seconds` must be at least 5"]
+        );
+    }
+
+    #[test]
+    fn the_public_form_of_a_parse_error_quotes_nothing() {
+        for line in [
+            "url = \"secret-token",
+            "url = [\"secret-token\"]",
+            "secret-token = 1",
+        ] {
+            let text = format!("[[notifier]]\nname = \"a\"\ntype = \"slack\"\n{line}\n");
+            let e = Config::from_toml_str(&text, no_env).unwrap_err();
+            assert!(e.to_string().contains("secret-token"), "{e}");
+            let public = e.public();
+            assert!(!public.contains("secret-token"), "{public}");
+            assert!(public.contains("line 4"), "{public}");
+        }
+        let e = ConfigError::Invalid(vec!["a".into()]);
+        assert_eq!(e.public(), e.to_string());
     }
 
     #[test]
@@ -778,7 +1069,7 @@ mod tests {
             issues,
             vec![
                 "notifier \"tg\": `url` is only used by webhook-based types",
-                "notifier \"tg\": `token` or `token_env` is required",
+                "notifier \"tg\": one of `token`, `token_env` and `token_file` is required",
                 "notifier \"tg\": `chat_id` is required",
             ]
         );
@@ -879,7 +1170,7 @@ mod tests {
     fn a_condition_of_another_type_names_what_is_expected() {
         let text = format!("{MINIMAL}\n[[rule]]\nname = \"r\"\nsubject = 1\nnotify = []\n");
         match Config::from_toml_str(&text, no_env) {
-            Err(ConfigError::Parse(e)) => {
+            Err(ConfigError::Parse { message: e, .. }) => {
                 assert!(e.contains("expected a string or a list of strings"), "{e}")
             }
             other => panic!("expected Parse, got {other:?}"),

@@ -44,6 +44,12 @@
 
 - A rule's `mailbox`, `from` and `subject` take several values ([config.md](config.md), "Several values").
 
+## `noroshi` watcher, next release
+
+- Secrets from files: `password_file`, `url_file`, `token_file` ([config.md](config.md), "Secrets in files").
+- `poll_seconds` per mailbox, for servers without IDLE.
+- A saved change of the configuration is applied without `SIGHUP`; the status page shows why one was refused.
+
 ## `noroshi-core` (Rust)
 
 - The delivery part of the watcher split into its own crate, for other Rust applications (design.md, "`noroshi-core` notes"). Used by git revision; crates.io once the interface has settled.

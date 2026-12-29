@@ -61,8 +61,8 @@ sha256sum --ignore-missing -c SHA256SUMS && tar -xzf noroshi-$v-$t.tar.gz && cd 
 
 The container image is `ghcr.io/otaqq/noroshi` (linux/amd64 and linux/arm64). To build from source instead: `cargo build --release -p noroshi` (the binary lands in `target/release/noroshi`), or `docker build -f crates/noroshi/Dockerfile -t ghcr.io/otaqq/noroshi:0.2 .` from the repository root.
 
-1. Write the configuration, starting from [crates/noroshi/deploy/config.example.toml](crates/noroshi/deploy/config.example.toml); every field is in [docs/config.md](docs/config.md). Keep secrets out of it: use `*_env` fields.
-2. Put the secrets in an environment file, one `NAME=value` per line. Do not add a comment after a value: systemd reads it as part of the value.
+1. Write the configuration, starting from [crates/noroshi/deploy/config.example.toml](crates/noroshi/deploy/config.example.toml); every field is in [docs/config.md](docs/config.md). Keep secrets out of it: use `*_env` fields, or [`*_file`](docs/config.md#secrets-in-files-watcher-only) ones.
+2. For `*_env`, put the secrets in an environment file, one `NAME=value` per line. Do not add a comment after a value: systemd reads it as part of the value.
 3. Check: `noroshi check` logs in to every mailbox read-only and reports problems; `noroshi send --notifier NAME --title test` posts one test message.
 
 ### systemd
@@ -82,7 +82,7 @@ journalctl -u noroshi -f
 
 The service runs as a throwaway user (`DynamicUser=yes`) with its state in `/var/lib/noroshi`, so the configuration must be world-readable and the secrets live only in the environment file, which systemd reads as root. An invalid configuration (exit status 2) is not restarted.
 
-With the example's `[web]` section, the status page is at http://127.0.0.1:7878/ (see [docs/design.md](docs/design.md)). After editing `config.toml`, `sudo systemctl reload noroshi` applies it without dropping the connections of unchanged mailboxes; an invalid file is logged and the running configuration kept. A changed secret in the environment file needs `sudo systemctl restart noroshi`.
+With the example's `[web]` section, the status page is at http://127.0.0.1:7878/ (see [docs/design.md](docs/design.md)). A saved change of `config.toml` is applied within a few seconds, without dropping the connections of unchanged mailboxes (`sudo systemctl reload noroshi` does it at once); an invalid file is logged, shown on the status page, and the running configuration kept. A changed secret in the environment file needs `sudo systemctl restart noroshi`. For secrets in files, see the comment on `LoadCredential=` in the unit.
 
 ### Docker Compose
 
@@ -96,7 +96,7 @@ docker compose exec noroshi /usr/local/bin/noroshi check
 docker compose logs -f
 ```
 
-The image holds only the static binary (no shell) and runs as UID 65532; the state is kept in the `state` volume. In the container the status page listens on `0.0.0.0:7878`, and Compose publishes it on the host's loopback only: http://127.0.0.1:7878/. The health check runs `noroshi healthcheck`, so keep the `[web]` section. After editing `config/config.toml`, `docker compose kill -s HUP noroshi` reloads it (a changed `.env` needs `docker compose up -d`). The directory is mounted rather than the file because editors replace the file on save, and a single-file mount keeps showing the old one.
+The image holds only the static binary (no shell) and runs as UID 65532; the state is kept in the `state` volume. In the container the status page listens on `0.0.0.0:7878`, and Compose publishes it on the host's loopback only: http://127.0.0.1:7878/. The health check runs `noroshi healthcheck`, so keep the `[web]` section. A saved change of `config/config.toml` is applied within a few seconds (`docker compose kill -s HUP noroshi` does it at once); a mistake in it shows on the status page. A changed `.env` needs `docker compose up -d`; to avoid that, put a secret in a file in `config/` and name it with `url_file = "slack_url"` or `password_file`. UID 65532 must be able to read that file (see [docs/config.md](docs/config.md#secrets-in-files-watcher-only)). The directory is mounted rather than the file because editors replace the file on save, and a single-file mount keeps showing the old one.
 
 ### Kubernetes (Helm)
 

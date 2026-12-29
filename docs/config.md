@@ -80,8 +80,9 @@ Without a `[web]` section the page is not served. `/healthz` is served on the sa
 | `host` | string | yes | | IMAP server. |
 | `port` | integer | no | `993` | Implicit TLS. STARTTLS is not planned. |
 | `username` | string | yes | | |
-| `password` / `password_env` | string | one of | | Prefer `password_env`. For Gmail use an app password (requires 2-Step Verification). |
+| `password` / `password_env` / `password_file` | string | one of | | Prefer `password_env` or `password_file`. For Gmail use an app password (requires 2-Step Verification). |
 | `folder` | string | no | `"INBOX"` | |
+| `poll_seconds` | integer | no | `60` | How often to look for new mail when the server has no IDLE; at least `5`. Servers may limit clients that ask often. Not used with IDLE (Gmail and most others), where the server announces new mail at once; the status page and `noroshi check` show which one applies. |
 
 One `mailbox` entry is one IMAP connection watching one folder. To watch several folders of the same account, add one entry per folder (Gmail allows 15 simultaneous IMAP connections per account).
 
@@ -93,14 +94,34 @@ The watcher never sets `\Seen`: messages are fetched with `BODY.PEEK[]`. The onl
 |---|---|---|---|
 | `name` | string | yes | Referenced from `rule.notify`. |
 | `type` | string | yes | `slack`, `discord`, `teams`, `google-chat`, `telegram`, `webhook`. |
-| `url` / `url_env` | string | for webhook-based types | |
-| `token` / `token_env` | string | `telegram` | Bot token. |
+| `url` / `url_env` / `url_file` | string | for webhook-based types | |
+| `token` / `token_env` / `token_file` | string | `telegram` | Bot token. |
 | `chat_id` | string | `telegram` | |
 | `headers` | table | no | `webhook` only: extra HTTP headers. |
 
 Per-type details: [notifiers.md](notifiers.md). `noroshi-wp` and `@noroshi/core` have `slack`, `discord` and `webhook` so far; `noroshi-emdash` offers `slack` and `discord`.
 
-Every secret-bearing field `X` also accepts `X_env`, naming an environment variable to read it from; give exactly one of the two. An environment variable that is unset or empty is an error. Plugins store secrets in their own settings storage instead.
+Every secret-bearing field `X` also accepts `X_env`, naming an environment variable to read it from, and in the watcher `X_file`, naming a file that holds it; give exactly one of them. An environment variable that is unset or empty is an error. Plugins store secrets in their own settings storage instead.
+
+### Secrets in files (watcher only)
+
+```toml
+[[notifier]]
+name = "ops-slack"
+type = "slack"
+url_file = "slack_url"    # next to config.toml
+```
+
+- The file holds only the value. Line breaks at its end are dropped; a file that is missing, unreadable, empty or not UTF-8 is an error, which names the file and never its content.
+- A relative path starts from the directory of the configuration file.
+- Unlike an environment variable, which is fixed when the process or container starts, the file is read again at every reload, and changing it triggers one (see *Reload*).
+- The watcher's user must be able to read it. The container image runs as UID 65532, so a file with mode `600` owned by you is refused with "Permission denied". Either give it to that user (`sudo chown 65532 slack_url`), or make it `644` inside a directory other users of the host cannot enter (`chmod 700` on the directory *above* the mounted one, which the container does not look at).
+
+## Reload (watcher only)
+
+`noroshi run` compares the configuration file and the `*_file` secrets it names with what it last read every 2 seconds, and reloads a few seconds after a change was saved. `SIGHUP` reloads at once. A file that is still being written is left alone until it is the same twice in a row.
+
+A configuration with a mistake is not used: the one before it keeps running, and the error is logged and shown on the status page until a valid one is loaded. `[state]`, `[web]` and `*_env` secrets take effect after a restart only.
 
 ## `rule`
 

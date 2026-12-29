@@ -145,7 +145,7 @@ fn render(status: &Status, now: SystemTime) -> String {
         };
         let waits = match v.idle {
             Some(true) => "IDLE",
-            Some(false) => "polling",
+            Some(false) => &format!("polling every {} s", m.poll_interval.as_secs()),
             None => "&ndash;",
         };
         let last_response = v
@@ -161,6 +161,14 @@ fn render(status: &Status, now: SystemTime) -> String {
             escape(&m.folder),
         );
     }
+    let config = status.config();
+    let refused = config.refused.map_or(String::new(), |(at, error)| {
+        format!(
+            "\n<p class=\"fail lines\">The configuration file was read {} and not used; the one before it is still running.\n{}</p>",
+            when(at, now),
+            escape(&error)
+        )
+    });
     let history = status.history();
     let recent = history.recent();
     let notifications = if recent.is_empty() {
@@ -241,6 +249,7 @@ th, td {{ text-align: left; padding: .3rem .8rem; border-bottom: 1px solid #ddd;
 .ok {{ color: #1a7f37; }}
 .fail {{ color: #cf222e; }}
 .muted {{ color: #666; }}
+.lines {{ white-space: pre-line; }}
 form {{ margin: .3rem 0 0; }}
 @media (prefers-color-scheme: dark) {{
   body {{ color: #ddd; background: #111; }}
@@ -254,6 +263,7 @@ form {{ margin: .3rem 0 0; }}
 <body>
 <h1>noroshi</h1>
 <p class="muted">Version {version}, started {started}. This page reloads every {RELOAD_SECS} s.</p>
+<p class="muted">Configuration loaded {loaded}.</p>{refused}
 <h2>Mailboxes</h2>
 <table>
 <thead><tr><th>Mailbox</th><th>Account</th><th>Folder</th><th>State</th><th>Waits with</th><th>Last server response</th><th>Last UID</th></tr></thead>
@@ -268,6 +278,7 @@ form {{ margin: .3rem 0 0; }}
 "#,
         version = env!("CARGO_PKG_VERSION"),
         started = when(status.started(), now),
+        loaded = when(config.loaded, now),
         capacity = history.capacity(),
     )
 }
@@ -390,6 +401,7 @@ mod tests {
             username: "alerts@example.com".into(),
             password: Secret::new("pw"),
             folder: "INBOX".into(),
+            poll_interval: Duration::from_secs(60),
         }
     }
 
@@ -504,6 +516,19 @@ mod tests {
     }
 
     #[test]
+    fn the_page_shows_a_refused_configuration_until_one_is_loaded() {
+        let status = Status::new(&[], 10);
+        let page = || render(&status, SystemTime::now());
+        assert!(page().contains("Configuration loaded "));
+        assert!(!page().contains("not used"));
+        status.config_refused("invalid configuration:\n  - <a>".into());
+        assert!(page().contains("not used"));
+        assert!(page().contains("invalid configuration:\n  - &lt;a&gt;</p>"));
+        status.config_loaded();
+        assert!(!page().contains("not used"));
+    }
+
+    #[test]
     fn the_page_shows_each_mailbox_state() {
         let status = Status::new(
             &[
@@ -553,7 +578,7 @@ mod tests {
             f.contains(r#"<td class="fail">login failed: &lt;bad&gt; password &mdash; retry in "#),
             "{f}"
         );
-        assert!(f.contains("<td>polling</td>"), "{f}");
+        assert!(f.contains("<td>polling every 60 s</td>"), "{f}");
         assert!(f.ends_with("<td>7</td></tr>"), "{f}");
     }
 

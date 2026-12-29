@@ -16,6 +16,7 @@ use noroshi::config::Config;
 use noroshi::dispatch::{Delivery, Dispatcher};
 use noroshi::live::Live;
 use noroshi::mail::ParsedMail;
+use noroshi::reload::{CHECK_INTERVAL, ConfigFile};
 use noroshi::resend::Resender;
 use noroshi::state::FileStateStore;
 use noroshi::status::Status;
@@ -85,6 +86,8 @@ fn main() -> ExitCode {
         .with_ansi(std::io::stderr().is_terminal())
         .init();
 
+    // Before loading, so that `run` notices a change made while it starts
+    let file = ConfigFile::new(&cli.config);
     let loaded = match cli.command {
         Command::Healthcheck => Config::web_only_from_path(&cli.config),
         _ => Config::from_path(&cli.config),
@@ -105,7 +108,7 @@ fn main() -> ExitCode {
     };
     runtime.block_on(async {
         match cli.command {
-            Command::Run => run(&cli.config, config).await,
+            Command::Run => run(file, config).await,
             Command::Check { no_connect } => check(&cli.config, config, no_connect).await,
             Command::Send(args) => send(config, args).await,
             Command::Healthcheck => healthcheck(config).await,
@@ -113,9 +116,9 @@ fn main() -> ExitCode {
     })
 }
 
-/// `noroshi run`: one task per mailbox until SIGTERM / Ctrl-C; SIGHUP
-/// reloads the configuration from `path`.
-async fn run(path: &Path, config: Config) -> ExitCode {
+/// `noroshi run`: one task per mailbox until SIGTERM / Ctrl-C; SIGHUP,
+/// or a change of the file, reloads the configuration.
+async fn run(mut file: ConfigFile, config: Config) -> ExitCode {
     if config.mailboxes.is_empty() {
         eprintln!("noroshi: no [[mailbox]] is configured; nothing to watch");
         return ExitCode::from(2);
@@ -183,6 +186,8 @@ async fn run(path: &Path, config: Config) -> ExitCode {
     tokio::pin!(web_server);
 
     let mut running = config;
+    let mut checks = tokio::time::interval(CHECK_INTERVAL);
+    checks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             signal = signals.next() => match signal {
@@ -190,7 +195,14 @@ async fn run(path: &Path, config: Config) -> ExitCode {
                     tracing::info!("shutting down");
                     return ExitCode::SUCCESS;
                 }
-                Signal::Reload => reload(path, &mut running, &live, &mut watchers, &status),
+                Signal::Reload => {
+                    file.loading();
+                    reload(file.path(), &mut running, &live, &mut watchers, &status);
+                }
+            },
+            _ = checks.tick() => if file.check() {
+                file.loading();
+                reload(file.path(), &mut running, &live, &mut watchers, &status);
             },
             // `watch` never returns, so this is a panic.
             ended = watchers.ended() => {
@@ -207,7 +219,8 @@ async fn run(path: &Path, config: Config) -> ExitCode {
 
 /// Re-reads the configuration and applies it: rules and notifiers at once,
 /// mailboxes by starting, stopping or reconnecting only those that changed.
-/// An invalid file is logged and the running configuration kept. `[web]` and
+/// An invalid file is logged, shown on the status page, and the running
+/// configuration kept. `[web]` and
 /// `[state]` keep their values until a restart.
 fn reload<S: noroshi::watch::StateStore + 'static>(
     path: &Path,
@@ -217,23 +230,18 @@ fn reload<S: noroshi::watch::StateStore + 'static>(
     status: &Status,
 ) {
     tracing::info!(path = %path.display(), "reloading the configuration");
-    let new = match Config::from_path(path) {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::error!(error = %e, "not reloaded; the running configuration is kept");
-            return;
-        }
-    };
-    if new.mailboxes.is_empty() {
-        tracing::error!(
-            "not reloaded: no [[mailbox]] is configured; the running configuration is kept"
-        );
-        return;
-    }
-    let sender = match new_sender() {
-        Ok(s) => s,
-        Err(e) => {
-            tracing::error!(error = %e, "not reloaded; the running configuration is kept");
+    let loaded = Config::from_path(path)
+        .map_err(|e| e.public())
+        .and_then(|new| match new.mailboxes.is_empty() {
+            true => Err("no [[mailbox]] is configured".to_string()),
+            false => Ok(new),
+        })
+        .and_then(|new| Ok((new, new_sender().map_err(|e| e.to_string())?)));
+    let (new, sender) = match loaded {
+        Ok(l) => l,
+        Err(error) => {
+            tracing::error!(%error, "not reloaded; the running configuration is kept");
+            status.config_refused(error);
             return;
         }
     };
@@ -248,6 +256,7 @@ fn reload<S: noroshi::watch::StateStore + 'static>(
         new.mailboxes.clone(),
     );
     let changes = watchers.apply(&new.mailboxes);
+    status.config_loaded();
     tracing::info!(
         notifiers = new.notifiers.len(),
         rules = new.rules.len(),
@@ -345,10 +354,7 @@ async fn check(path: &std::path::Path, config: Config, no_connect: bool) -> Exit
                 let wait = if info.idle {
                     "IDLE".to_string()
                 } else {
-                    format!(
-                        "no IDLE, polled every {} s",
-                        WatchOptions::default().poll_interval.as_secs()
-                    )
+                    format!("no IDLE, polled every {} s", m.poll_interval.as_secs())
                 };
                 println!("ok    {label}: {} message(s), {wait}", info.exists);
                 for problem in delete_problems(&config, m, &info.delete) {

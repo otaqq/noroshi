@@ -5,6 +5,7 @@ pub mod config;
 pub mod dispatch;
 pub mod live;
 pub mod mail;
+pub mod reload;
 pub mod resend;
 pub mod rules;
 pub mod state;

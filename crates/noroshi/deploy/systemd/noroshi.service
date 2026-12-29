@@ -9,6 +9,9 @@ ExecStart=/usr/local/bin/noroshi run
 ExecReload=/bin/kill -HUP $MAINPID
 Environment=NOROSHI_CONFIG=/etc/noroshi/config.toml
 EnvironmentFile=/etc/noroshi/noroshi.env
+# Secrets in root-only files instead: systemd copies them for the service when it starts, so a change needs a restart.
+# In config.toml: url_file = "/run/credentials/noroshi.service/slack_url"
+#LoadCredential=slack_url:/etc/noroshi/slack_url
 Restart=on-failure
 RestartSec=5
 RestartPreventExitStatus=2

@@ -15,6 +15,16 @@ pub struct Status {
     started: SystemTime,
     mailboxes: RwLock<Vec<Arc<MailboxStatus>>>,
     history: Arc<History>,
+    config: Mutex<ConfigView>,
+}
+
+/// The configuration in use, and what is wrong with a newer one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigView {
+    /// When the configuration in use was read.
+    pub loaded: SystemTime,
+    /// When the file was read last and refused, and why.
+    pub refused: Option<(SystemTime, String)>,
 }
 
 impl Status {
@@ -29,11 +39,33 @@ impl Status {
                     .collect(),
             ),
             history: Arc::new(History::new(history)),
+            config: Mutex::new(ConfigView {
+                loaded: SystemTime::now(),
+                refused: None,
+            }),
         }
     }
 
     pub fn history(&self) -> &Arc<History> {
         &self.history
+    }
+
+    pub fn config(&self) -> ConfigView {
+        self.config.lock().unwrap().clone()
+    }
+
+    /// A configuration was read and is in use from now on.
+    pub fn config_loaded(&self) {
+        *self.config.lock().unwrap() = ConfigView {
+            loaded: SystemTime::now(),
+            refused: None,
+        };
+    }
+
+    /// A configuration was read but not used; `error` is shown on the page,
+    /// so it must not hold a secret.
+    pub fn config_refused(&self, error: String) {
+        self.config.lock().unwrap().refused = Some((SystemTime::now(), error));
     }
 
     /// When the watcher started.
@@ -58,6 +90,8 @@ pub struct MailboxStatus {
     /// `username@host`; the port is added when it is not 993.
     pub account: String,
     pub folder: String,
+    /// Used when the server has no IDLE.
+    pub poll_interval: Duration,
     view: Mutex<MailboxView>,
 }
 
@@ -97,6 +131,7 @@ impl MailboxStatus {
             name: m.name.clone(),
             account,
             folder: m.folder.clone(),
+            poll_interval: m.poll_interval,
             view: Mutex::new(MailboxView {
                 connection: Connection::Connecting,
                 since: SystemTime::now(),
@@ -320,6 +355,7 @@ mod tests {
             username: "alerts@example.com".into(),
             password: Secret::new("pw"),
             folder: "INBOX".into(),
+            poll_interval: Duration::from_secs(60),
         }
     }
 
