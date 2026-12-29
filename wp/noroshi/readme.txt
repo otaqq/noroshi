@@ -14,9 +14,9 @@ Forwards alert emails sent by WordPress to Slack, Discord or a webhook.
 
 Security plugins, backups and updates tell you about problems by email, and email is where alerts go to be ignored. noroshi watches the mail WordPress sends and forwards the messages that match your rules to the chat apps you actually look at.
 
-* Settings → noroshi: paste webhook URLs, one per line. Slack and Discord are recognised by their URL; any other URL receives JSON.
-* Choose words the subject must contain (for example "Wordfence"), or leave it empty to forward all mail.
-* A test button sends a test notification to every URL.
+* Settings → noroshi: add your webhooks, each with a name. Slack and Discord are recognised by their URL; any other URL receives JSON.
+* Add rules: what the subject must contain (for example "Wordfence", or nothing for all mail) and which webhooks to send it to. Security alerts can go to one channel and contact forms to another, or to both.
+* A test button sends a test notification to every webhook.
 * The mail itself is still sent as usual. A notification that fails for a passing reason is sent again after 1, 5 and 25 minutes.
 * Nothing is forwarded until you add a webhook URL.
 * English and Japanese.
@@ -35,7 +35,7 @@ In the server settings, Integrations → Webhooks → New Webhook. Pick the chan
 
 = What does a notification look like? =
 
-The mail's subject as the title, its body, and the From and To addresses, the time and the matching word. See the screenshots. Any other URL receives the same as JSON: https://github.com/otaqq/noroshi/blob/main/docs/notifiers.md
+The mail's subject as the title, its body, and the From and To addresses, the time and the matching rule. See the screenshots. Any other URL receives the same as JSON: https://github.com/otaqq/noroshi/blob/main/docs/notifiers.md
 
 = Where do I report a problem? =
 
@@ -43,7 +43,7 @@ On GitHub: https://github.com/otaqq/noroshi/issues
 
 == External services ==
 
-noroshi sends notifications only to the services you configure, and only for mail whose subject contains one of your words (or all mail, if you set none). Each notification contains the mail's subject, body, From and To addresses, the time and the matching word. Nothing else is sent, and nothing is sent anywhere else.
+noroshi sends notifications only to the services you configure, and only for mail that matches a rule you set for them. Each notification contains the mail's subject, body, From and To addresses, the time and the matching rule. Nothing else is sent, and nothing is sent anywhere else.
 
 * Slack, through the incoming webhook URL you enter. [Terms of service](https://slack.com/terms-of-service), [privacy policy](https://slack.com/trust/privacy/privacy-policy).
 * Discord, through the channel webhook URL you enter. [Terms of service](https://discord.com/terms), [privacy policy](https://discord.com/privacy).
@@ -51,7 +51,7 @@ noroshi sends notifications only to the services you configure, and only for mai
 
 == Screenshots ==
 
-1. Settings → noroshi: the webhook URLs to notify and the words the subject must contain.
+1. Settings → noroshi: the webhooks, and the rules that say which mail goes to which of them.
 2. A notification in Slack.
 3. A notification in Discord.
 

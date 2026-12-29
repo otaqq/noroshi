@@ -6,9 +6,10 @@ Forward the mail your [EmDash](https://emdashcms.com) site sends — form notifi
 
 1. Install `noroshi` from the EmDash plugin registry. It asks for two permissions: to observe the mail the site sends, and to make requests to `hooks.slack.com`, `discord.com` and `discordapp.com`.
 2. Open the plugin's page, **noroshi**, in the admin.
-3. Enter the webhook URLs, one per line: a Slack incoming webhook (`https://hooks.slack.com/services/…`) or a Discord channel webhook (`https://discord.com/api/webhooks/…`). How to make them: [docs/notifiers.md](../../docs/notifiers.md#getting-a-webhook-url).
-4. Under **Subject contains**, enter words, one per line, case-insensitive. Mail whose subject contains any of them is forwarded to every URL. Leave it empty to forward all mail.
-5. **Save**, then **Send test** to check each URL.
+3. Under **Webhook 1**, enter a name of your choice and the webhook URL: a Slack incoming webhook (`https://hooks.slack.com/services/…`) or a Discord channel webhook (`https://discord.com/api/webhooks/…`). How to make them: [docs/notifiers.md](../../docs/notifiers.md#getting-a-webhook-url).
+4. Under **Rule 1**, enter what the subject must contain, one text per line, case-insensitive; one of them is enough. Leave it empty for all mail. Switch on the webhooks to send it to. Mail that matches several rules goes to the webhooks of all of them.
+5. **+ Add webhook** and **+ Add rule** add more, and **− Remove** takes one away. Everything takes effect with **Save**.
+6. **Send test** to check each webhook.
 
 Limits:
 
